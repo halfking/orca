@@ -2,6 +2,7 @@ import { ipcMain } from 'electron'
 import {
   type AgentTrustPreset,
   markAntigravityWorkspaceTrusted,
+  markClaudeWorkspaceTrusted,
   markCodexProjectTrusted,
   markCopilotFolderTrusted,
   markCursorWorkspaceTrusted
@@ -40,6 +41,8 @@ export function registerAgentTrustHandlers(): void {
           })
         } else if (args.preset === 'cursor') {
           markCursorWorkspaceTrusted(args.workspacePath)
+        } else if (args.preset === 'claude') {
+          markClaudeWorkspaceTrusted(args.workspacePath)
         } else if (args.preset === 'copilot') {
           markCopilotFolderTrusted(args.workspacePath)
         } else if (args.preset === 'codex') {
