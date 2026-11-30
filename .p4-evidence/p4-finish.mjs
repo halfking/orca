@@ -43,7 +43,9 @@ const RECEIPTS_DIR = join(REPO, '.p4-evidence')
 function landingBranches() {
   const branches = new Map()
   for (const name of existsSync(RECEIPTS_DIR) ? readdirSync(RECEIPTS_DIR) : []) {
-    if (!name.endsWith('.json')) continue
+    if (!name.endsWith('.json')) {
+      continue
+    }
     let receipt
     try {
       receipt = JSON.parse(readFileSync(join(RECEIPTS_DIR, name), 'utf8'))
@@ -71,10 +73,14 @@ function orca(args) {
 
 function gate(args) {
   try {
-    return execFileSync('node', [join(REPO, 'config/scripts/orchestration-merge-gate.mjs'), ...args], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe']
-    })
+    return execFileSync(
+      'node',
+      [join(REPO, 'config/scripts/orchestration-merge-gate.mjs'), ...args],
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe']
+      }
+    )
   } catch (error) {
     return `${error.stdout ?? ''}${error.stderr ?? ''}`
   }
@@ -92,7 +98,9 @@ function agentAnswers(agent) {
     cursor: ['cursor-agent', '-p', 'reply OK']
   }
   const argv = probe[agent]
-  if (!argv) return { ok: false, why: `no probe defined for agent "${agent}"` }
+  if (!argv) {
+    return { ok: false, why: `no probe defined for agent "${agent}"` }
+  }
   try {
     const text = execFileSync(argv[0], argv.slice(1), {
       encoding: 'utf8',
@@ -111,16 +119,22 @@ function agentAnswers(agent) {
 function preflight() {
   const problems = []
   const status = orca(['status', '--json'])
-  if (!status.result?.runtime?.reachable) problems.push('Orca runtime is not reachable')
+  if (!status.result?.runtime?.reachable) {
+    problems.push('Orca runtime is not reachable')
+  }
 
   const runTasks = orca(['orchestration', 'task-list', '--run', RUN, '--json']).result.tasks ?? []
-  if (runTasks.length === 0) problems.push(`run ${RUN} has no task; the pilot run is not the bound one`)
+  if (runTasks.length === 0) {
+    problems.push(`run ${RUN} has no task; the pilot run is not the bound one`)
+  }
 
   // Prove each dispatched task's landing branch from its own worker-start receipt. A task whose
   // branch cannot be proven is a task the gate must block, so naming it here stops the run before
   // four worker terminals are spent producing a plan that cannot be built.
   const landings = landingBranches()
-  const dispatched = runTasks.filter((task) => task.task_title && !task.task_title.startsWith('merge'))
+  const dispatched = runTasks.filter(
+    (task) => task.task_title && !task.task_title.startsWith('merge')
+  )
   for (const task of dispatched) {
     const resolved = [...landings.entries()].find(([name]) => name.includes(task.task_id ?? ''))
     if (!resolved) {
@@ -135,7 +149,9 @@ function preflight() {
         stdio: ['ignore', 'pipe', 'pipe']
       })
     } catch {
-      problems.push(`landing branch ${branch} (${task.task_title}) does not exist in the repository`)
+      problems.push(
+        `landing branch ${branch} (${task.task_title}) does not exist in the repository`
+      )
     }
   }
 
@@ -159,11 +175,15 @@ function preflight() {
     )
   }
   const probe = agentAnswers(AUDIT_AGENT)
-  if (!probe.ok) problems.push(`audit agent cannot run a prompt — ${probe.why}`)
+  if (!probe.ok) {
+    problems.push(`audit agent cannot run a prompt — ${probe.why}`)
+  }
 
   if (problems.length > 0) {
     out('PREFLIGHT: NOT RUNNABLE')
-    for (const problem of problems) out(`  - ${problem}`)
+    for (const problem of problems) {
+      out(`  - ${problem}`)
+    }
     return false
   }
   out('PREFLIGHT: runnable')
@@ -172,7 +192,9 @@ function preflight() {
 
 /** The ledger is the record of who ran what; a task's own result field is the worker's report. */
 function readLedgerEntries() {
-  if (!existsSync(LEDGER)) return []
+  if (!existsSync(LEDGER)) {
+    return []
+  }
   return readFileSync(LEDGER, 'utf8')
     .split('\n')
     .filter((line) => line.trim() !== '')
@@ -180,7 +202,9 @@ function readLedgerEntries() {
 }
 
 function audit() {
-  if (!preflight()) return
+  if (!preflight()) {
+    return
+  }
   orca(['orchestration', 'run-use', '--id', RUN, '--from', COORDINATOR, '--json'])
   const existing = orca(['orchestration', 'task-list', '--run', RUN, '--json']).result.tasks ?? []
   const byTitle = new Map(existing.map((task) => [task.task_title, task.id]))
@@ -195,23 +219,36 @@ function audit() {
       continue
     }
     const created = orca([
-      'orchestration', 'task-create',
-      '--spec', task.spec,
-      '--task-title', task.title,
-      '--deps', JSON.stringify([depTaskId]),
+      'orchestration',
+      'task-create',
+      '--spec',
+      task.spec,
+      '--task-title',
+      task.title,
+      '--deps',
+      JSON.stringify([depTaskId]),
       '--json'
     ])
     const taskId = created.result.task?.id ?? created.result.id ?? created.result.taskId
     const started = orca([
-      'orchestration', 'worker-start',
-      '--task', taskId,
-      '--run', RUN,
-      '--worktree', 'new-child',
-      '--name', planId,
-      '--base-branch', task.base,
-      '--setup', 'run',
-      '--agent', AUDIT_AGENT,
-      '--from', COORDINATOR,
+      'orchestration',
+      'worker-start',
+      '--task',
+      taskId,
+      '--run',
+      RUN,
+      '--worktree',
+      'new-child',
+      '--name',
+      planId,
+      '--base-branch',
+      task.base,
+      '--setup',
+      'run',
+      '--agent',
+      AUDIT_AGENT,
+      '--from',
+      COORDINATOR,
       '--json'
     ])
     appendFileSync(
@@ -228,7 +265,14 @@ function audit() {
         placement: { worktree: planId, base: task.base, isolation: 'worktree' },
         state: 'ready',
         dispatch: started.result?.dispatchId ?? null,
-        nextAction: ['orca', 'orchestration', 'worker-show', '--dispatch', started.result?.dispatchId ?? '', '--json']
+        nextAction: [
+          'orca',
+          'orchestration',
+          'worker-show',
+          '--dispatch',
+          started.result?.dispatchId ?? '',
+          '--json'
+        ]
       })}\n`
     )
     out(`${planId}: task=${taskId} dispatch=${started.result?.dispatchId} base=${task.base}`)
@@ -244,21 +288,42 @@ if (command === 'preflight') {
 } else if (command === 'gate') {
   out(gate(['verify', '--ledger', GATE_LEDGER]))
 } else if (command === 'merge') {
-  out(gate(['merge', '--ledger', GATE_LEDGER, '--repo', REPO, '--base', 'main', '--record-to', LEDGER, '--execute']))
+  out(
+    gate([
+      'merge',
+      '--ledger',
+      GATE_LEDGER,
+      '--repo',
+      REPO,
+      '--base',
+      'main',
+      '--record-to',
+      LEDGER,
+      '--execute'
+    ])
+  )
 } else if (command === 'replay') {
   process.stdout.write(
-    execFileSync('node', [join(REPO, 'config/scripts/orchestration-schedule-ledger.mjs'), 'view', '--ledger', LEDGER], {
-      encoding: 'utf8'
-    })
+    execFileSync(
+      'node',
+      [join(REPO, 'config/scripts/orchestration-schedule-ledger.mjs'), 'view', '--ledger', LEDGER],
+      {
+        encoding: 'utf8'
+      }
+    )
   )
 } else if (command === 'landings') {
   // Prove each landing branch from the receipts alone, with no git and no runtime. Read-only, and
   // it is how a reviewer confirms the branch the gate will plan on without trusting any hand note.
   const landings = landingBranches()
   if (landings.size === 0) {
-    out('no provable landing branch in the captured receipts (none recorded, or worktree.show failed)')
+    out(
+      'no provable landing branch in the captured receipts (none recorded, or worktree.show failed)'
+    )
   } else {
-    for (const [name, branch] of [...landings.entries()].sort()) out(`${name}\t${branch}`)
+    for (const [name, branch] of [...landings.entries()].sort()) {
+      out(`${name}\t${branch}`)
+    }
   }
 } else {
   process.stderr.write('usage: p4-finish.mjs <preflight|landings|audit|gate|merge|replay>\n')

@@ -12,7 +12,7 @@ import { translate } from '@/i18n/i18n'
 import { Button } from '../ui/button'
 import { Label } from '../ui/label'
 import { Badge } from '../ui/badge'
-import { SearchableSetting } from './SearchableSetting'
+import { SearchableSetting } from './section-layout/SearchableSetting'
 import {
   BUILT_IN_PROVIDER_IDS,
   KAIXUAN_PRESETS,

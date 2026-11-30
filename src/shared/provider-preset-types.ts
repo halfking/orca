@@ -31,6 +31,16 @@ export const BUILT_IN_PROVIDER_IDS: ReadonlySet<string> = new Set<KaixuanPresetI
 
 export type ProviderPresetAgentId = 'codex' | 'claude' | 'opencode'
 
+/** Persisted kaixuan settings block, intersected into GlobalSettings (see global-settings-types.ts). */
+export type KaixuanProviderSettings = {
+  /** Active provider id per agent ('kaixuan-local' | 'kaixuan-kxpms' | customProviders id); null = system default. */
+  codexActiveProviderId: string | null
+  claudeActiveProviderId: string | null
+  opencodeActiveProviderId: string | null
+  /** User-editable OpenAI-compatible provider registry; IPC apply handlers treat renderer input as untrusted. */
+  customProviders: ProviderPresetDefinition[]
+}
+
 export type ProviderPresetDefinition = {
   /** Unique id within the registry.
    *  - Built-in: 'kaixuan-local' / 'kaixuan-kxpms'.

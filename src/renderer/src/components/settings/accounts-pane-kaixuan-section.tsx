@@ -32,7 +32,7 @@ import {
   type ProviderPresetAgentId,
   type ProviderPresetDefinition
 } from '../../../../shared/provider-preset-types'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import {
   CustomProvidersSection,
   ProviderEditorDialog

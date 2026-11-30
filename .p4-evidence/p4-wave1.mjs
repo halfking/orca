@@ -28,7 +28,9 @@ function orca(args, label) {
     out = execFileSync('orca', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   } catch (error) {
     out = `${error.stdout ?? ''}${error.stderr ?? ''}`
-    throw new Error(`orca ${args.slice(0, 3).join(' ')} failed: ${out.replace(/\s+/g, ' ').slice(0, 300)}`)
+    throw new Error(
+      `orca ${args.slice(0, 3).join(' ')} failed: ${out.replace(/\s+/g, ' ').slice(0, 300)}`
+    )
   }
   process.stdout.write(`[${label}] ok\n`)
   return JSON.parse(out)
@@ -40,14 +42,20 @@ for (const [planId, depId, depTitle] of [
 ]) {
   const task = PLAN.tasks.find((candidate) => candidate.id === planId)
   const depTaskId = byTitle.get(depTitle)
-  if (!depTaskId) throw new Error(`no runtime task for ${depId} (looked for title ${depTitle})`)
+  if (!depTaskId) {
+    throw new Error(`no runtime task for ${depId} (looked for title ${depTitle})`)
+  }
 
   const created = orca(
     [
-      'orchestration', 'task-create',
-      '--spec', task.spec,
-      '--task-title', task.title,
-      '--deps', JSON.stringify([depTaskId]),
+      'orchestration',
+      'task-create',
+      '--spec',
+      task.spec,
+      '--task-title',
+      task.title,
+      '--deps',
+      JSON.stringify([depTaskId]),
       '--json'
     ],
     `${planId}:task-create`
@@ -56,15 +64,24 @@ for (const [planId, depId, depTitle] of [
 
   const started = orca(
     [
-      'orchestration', 'worker-start',
-      '--task', taskId,
-      '--run', RUN,
-      '--worktree', 'new-child',
-      '--name', planId,
-      '--base-branch', task.base,
-      '--setup', 'run',
-      '--agent', task.agent,
-      '--from', COORDINATOR,
+      'orchestration',
+      'worker-start',
+      '--task',
+      taskId,
+      '--run',
+      RUN,
+      '--worktree',
+      'new-child',
+      '--name',
+      planId,
+      '--base-branch',
+      task.base,
+      '--setup',
+      'run',
+      '--agent',
+      task.agent,
+      '--from',
+      COORDINATOR,
       '--json'
     ],
     `${planId}:worker-start`

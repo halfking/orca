@@ -1,11 +1,12 @@
 import bridgePath from '../../../resources/notebook/kernel-bridge.py?asset&asarUnpack'
-import { spawnProcess } from '../../shared/child-process/run-process'
-import { forceTerminateProcessTree } from '../../shared/child-process/process-tree-termination'
+import { spawnProcess } from '@orca/process-host'
+import { forceTerminateProcessTree } from '@orca/process-host/process-tree-termination'
+import { createNdjsonParser } from '../../shared/json-stream/main-process-ndjson-framer'
 import {
   KERNEL_OUTPUT_TYPES,
   type KernelFrame,
   type KernelStartResult
-} from '../../shared/notebook-kernel-types'
+} from '../../shared/editor/notebooks/notebook-kernel-types'
 
 const STDERR_TAIL_CHARS = 4000
 const SHUTDOWN_GRACE_MS = 5000
@@ -16,13 +17,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function parseFrame(line: string): BridgeFrame | null {
-  let value: unknown
-  try {
-    value = JSON.parse(line)
-  } catch {
-    return null
-  }
+function parseFrame(value: unknown): BridgeFrame | null {
   if (!isRecord(value)) {
     return null
   }
@@ -44,26 +39,26 @@ function parseFrame(line: string): BridgeFrame | null {
   return outputType && isRecord(content) ? { type: outputType, content } : null
 }
 
-/** Splits bridge stdout into frames, skipping any line that is not one. */
 export function createFrameReader(onFrame: (frame: BridgeFrame) => void): (text: string) => void {
-  let partial = ''
-  return (text) => {
-    const lines = (partial + text).split('\n')
-    partial = lines.pop() ?? ''
-    for (const line of lines) {
-      const frame = parseFrame(line)
+  const parser = createNdjsonParser(
+    (value) => {
+      const frame = parseFrame(value)
       if (frame) {
         onFrame(frame)
       }
-    }
-  }
+    },
+    // The bridge owns stdout exclusively, so unreadable lines signal channel corruption.
+    (error) => console.warn('[notebook-kernel] Dropped an unreadable bridge record:', error),
+    // Notebook image frames retain the existing unrestricted size limit.
+    { maxLineBytes: Number.POSITIVE_INFINITY }
+  )
+  return (text) => parser.feed(text)
 }
 
 export type NotebookKernel = {
-  /** Only one execution may be in flight; send the next after its `done` frame. */
   execute: (code: string) => void
   interrupt: () => void
-  /** Closing stdin is the bridge's shutdown signal; the force-kill covers a wedged bridge. */
+  /** stdin close requests shutdown; force-kill handles a wedged bridge. */
   shutdown: () => void
 }
 
@@ -96,8 +91,7 @@ export function startNotebookKernel({
   child.stderr.on('data', (text: string) => {
     stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS)
   })
-  // Why: an unhandled stream error crashes main (see spawnProcess); a write racing the bridge's
-  // exit raises EPIPE, and the exit itself is reported on close.
+  // Ignore EPIPE races during exit; close reports death, while unhandled stream errors would crash main.
   for (const stream of [child.stdin, child.stdout, child.stderr]) {
     stream.on('error', () => {})
   }
@@ -106,7 +100,7 @@ export function startNotebookKernel({
     createFrameReader((frame) => {
       if (frame.type === 'ready') {
         started = true
-        // Why: a death notice should show what the kernel said since it started, not startup warnings.
+        // Report post-start diagnostics on death, excluding startup warnings.
         stderrTail = ''
         settle({ status: 'ready' })
       } else if (frame.type === 'missing') {

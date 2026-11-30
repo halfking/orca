@@ -12,6 +12,7 @@
 // process treats it as untrusted input (size-capped) and never re-emits ids
 // that are not in it.
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type {
   ProviderPresetAgentId,
   ProviderPresetApplyResult,
@@ -28,7 +29,7 @@ import {
 } from '../opencode/opencode-apply-provider-preset'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { getSystemCodexHomePath } from '../codex/codex-home-paths'
+import { getSystemCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
 import { BUILT_IN_PROVIDER_IDS } from '../../shared/provider-preset-types'
 
 // Why: defense in depth — renderer is treated as untrusted; cap the registry
@@ -105,8 +106,8 @@ function buildKnownIds(rendererKnown: readonly ProviderPresetDefinition[]): Read
   return ids
 }
 
-export function registerProviderPresetHandlers(): void {
-  ipcMain.handle(
+export function registerProviderPresetHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  ipc.handle(
     'providerPresets:applyCodex',
     (
       _event,
@@ -125,7 +126,7 @@ export function registerProviderPresetHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'providerPresets:applyClaude',
     (
       _event,
@@ -150,7 +151,7 @@ export function registerProviderPresetHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'providerPresets:applyOpenCode',
     (
       _event,
@@ -173,7 +174,7 @@ export function registerProviderPresetHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'providerPresets:getCurrent',
     (
       _event,

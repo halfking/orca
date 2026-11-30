@@ -30,7 +30,7 @@
 // row's keys line up with what the official docs / source say; missing
 // rows are flagged as "not yet mapped" rather than silently mis-mapped.
 
-import type { TuiAgent } from './tui-agent'
+import type { TuiAgent } from './agent-launch/catalog/tui-agent'
 
 /** Shape of a per-agent provider switch. `undefined` means Orca does
  *  not yet know how to switch this agent to an arbitrary OpenAI-compatible
@@ -107,13 +107,6 @@ export const AGENT_PROVIDER_ENV: AgentProviderEnvMap = {
     apiKeyEnvVar: 'OPENAI_API_KEY',
     baseUrlEnvVar: 'OPENAI_BASE_URL',
     notes: 'OMP (oh-my-pi) wraps Pi; same OpenAI env contract.'
-  },
-  gemini: {
-    apiKeyEnvVar: 'GEMINI_API_KEY',
-    baseUrlEnvVar: 'GOOGLE_GEMINI_BASE_URL',
-    nativeOnly: true,
-    notes:
-      'Gemini CLI is Google-native; an OpenAI-compatible baseUrl via GOOGLE_GEMINI_BASE_URL is supported but the agent still resolves models against Google APIs. The honest UX is "native only".'
   },
   antigravity: {
     apiKeyEnvVar: 'GOOGLE_API_KEY',

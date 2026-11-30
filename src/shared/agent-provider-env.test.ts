@@ -46,7 +46,6 @@ const EXPECTED_AGENTS: readonly (keyof typeof AGENT_PROVIDER_ENV)[] = [
 ] as const
 
 const NATIVE_ONLY_AGENTS: readonly (keyof typeof AGENT_PROVIDER_ENV)[] = [
-  'gemini',
   'antigravity',
   'kiro',
   'droid',

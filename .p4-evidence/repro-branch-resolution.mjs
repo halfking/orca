@@ -16,13 +16,14 @@
 //
 // This script runs both shapes through the real functions and prints both plans side by side.
 
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const REPO = '/Users/xutaohuang/workspace/ai/orca-wt-orca2'
-const { buildView, parseLedger } = await import(join(REPO, 'config/scripts/orchestration-schedule-ledger.mjs'))
+const { buildView, parseLedger } = await import(
+  join(REPO, 'config/scripts/orchestration-schedule-ledger.mjs')
+)
 const { buildMergePlan } = await import(join(REPO, 'config/scripts/orchestration-merge-gate.mjs'))
 
 const root = mkdtempSync(join(tmpdir(), 'p4-branch-resolution-'))
@@ -44,7 +45,11 @@ function ledger(shape) {
     state: 'ready',
     deps: id === 'test_a' ? ['impl_a'] : [],
     // `shape` is the only thing that differs between the two runs below.
-    placement: { worktree: id, base: shape === 'fork-from' ? forkFrom : landedOn, isolation: 'worktree' }
+    placement: {
+      worktree: id,
+      base: shape === 'fork-from' ? forkFrom : landedOn,
+      isolation: 'worktree'
+    }
   }))
     .map((entry) => JSON.stringify(entry))
     .join('\n')
@@ -67,10 +72,14 @@ for (const [id, forkFrom, landedOn] of CHAIN) {
 }
 console.log()
 console.log('MERGE PLAN when placement.base means "forked from" (what a real writer emits):')
-for (const line of real) console.log(`  ${line}`)
+for (const line of real) {
+  console.log(`  ${line}`)
+}
 console.log()
 console.log('MERGE PLAN when placement.base means "landed on" (what the test fixtures emit):')
-for (const line of fixture) console.log(`  ${line}`)
+for (const line of fixture) {
+  console.log(`  ${line}`)
+}
 console.log()
 
 const wrong = real[0].endsWith('feature/impl') && !real[0].endsWith('feature/test')
@@ -78,7 +87,11 @@ const fixtureWorks = fixture[1]?.endsWith('feature/test')
 console.log(`real-ledger plan names the parent branch: ${wrong ? 'YES — bug reproduced' : 'no'}`)
 console.log(`test-fixture plan names the landed branch: ${fixtureWorks ? 'yes' : 'no'}`)
 console.log()
-console.log('Conclusion: the same code, fed by the two shapes, produces two different plans. The suite')
-console.log('only ever exercises the second shape, so it passes while the first — the one real ledgers')
+console.log(
+  'Conclusion: the same code, fed by the two shapes, produces two different plans. The suite'
+)
+console.log(
+  'only ever exercises the second shape, so it passes while the first — the one real ledgers'
+)
 console.log('have — merges the wrong refs.')
 process.exitCode = wrong && fixtureWorks ? 0 : 1

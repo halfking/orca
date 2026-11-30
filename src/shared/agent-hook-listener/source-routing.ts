@@ -1,11 +1,12 @@
-import type { AgentHookSource } from '../agent-hook-relay'
-
-// ─── URL routing ────────────────────────────────────────────────────
+import type { AgentHookSource } from './transport/agent-hook-relay'
 
 export const HOOK_SOURCE_BY_PATHNAME: Readonly<Record<string, AgentHookSource>> = Object.freeze({
   '/hook/claude': 'claude',
   '/hook/codex': 'codex',
-  '/hook/gemini': 'gemini',
+  '/hook/qoder': 'qoder',
+  '/hook/qoder-cn': 'qoder-cn',
+  '/hook/qwen-code': 'qwen-code',
+  '/hook/codebuddy': 'codebuddy',
   '/hook/antigravity': 'antigravity',
   '/hook/amp': 'amp',
   '/hook/opencode': 'opencode',
@@ -23,7 +24,10 @@ export const HOOK_SOURCE_BY_PATHNAME: Readonly<Record<string, AgentHookSource>> 
   '/hook/devin': 'devin',
   '/hook/kimi': 'kimi',
   '/hook/muse': 'muse',
-  '/hook/zcode': 'zcode'
+  '/hook/zcode': 'zcode',
+  '/hook/dsh': 'dsh',
+  '/hook/jcode': 'jcode',
+  '/hook/kiro': 'kiro'
 })
 
 export function resolveHookSource(pathname: string): AgentHookSource | null {

@@ -1,9 +1,5 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
-import { fetchClaudeRateLimits } from '../claude-fetcher'
-import { fetchCodexRateLimits } from '../codex-fetcher'
-import { fetchGrokRateLimits } from '../grok-fetcher'
-import { readGrokAuthSession } from '../grok-auth'
-import type { ProviderRateLimits } from './service-types'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
   protected async runFetchCodexOnlyCycle(signal: AbortSignal): Promise<void> {
@@ -12,7 +8,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     }
     const codexTarget = this.codexFetchTarget
     const codexGeneration = this.codexFetchGeneration
-    const codexHome = this.resolveCodexHome(codexTarget)
+    const codexHome = await this.resolveCodexHome(codexTarget)
     // Why: return before the "fetching" mark — a skipped cycle never settles it (#STA-4422).
     if (codexHome.skip) {
       if (
@@ -38,11 +34,14 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     const codex = await (
       missingWslCodexHome
         ? Promise.resolve(missingWslCodexHome)
-        : fetchCodexRateLimits({
-            codexHomePath,
-            allowPtyFallback: this.shouldAllowCodexPtyFallback(),
-            signal
-          })
+        : import('../providers/codex/codex-fetcher').then(({ fetchCodexRateLimits }) =>
+            fetchCodexRateLimits({
+              codexHomePath,
+              readingAccount: codexHome.readingAccount,
+              networkProxySettings: this.networkProxySettingsResolver?.(),
+              signal
+            })
+          )
     ).catch((err): ProviderRateLimits => ({
       provider: 'codex',
       session: null,
@@ -56,7 +55,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       return
     }
 
-    const latestCodexHome = this.resolveCodexHome(codexTarget)
+    const latestCodexHome = await this.resolveCodexHome(codexTarget)
     if (latestCodexHome.skip && codexGeneration === this.codexFetchGeneration) {
       this.updateState({
         ...this.state,
@@ -71,6 +70,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
 
     if (shouldApplyCodex) {
       this.trackActiveFailureStreak('codex', codex)
+      this.rememberUsageReadingAccount('codex', codexTarget, codexHomePath, codexProvenance)
     }
     this.updateState({
       ...this.state,
@@ -85,18 +85,24 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     if (signal.aborted) {
       return
     }
-    // Why: skip automated Claude fetches while a Retry-After window is open or a live session feed is fresher than the OAuth poll would be.
-    if (!options?.force && this.shouldSkipAutomatedClaudeFetch(this.state.claude)) {
+    // Why: automated checks must honor the endpoint's Retry-After even when live display is available.
+    if (!options?.force && this.shouldSkipAutomatedFetch('claude', this.state.claude)) {
       return
     }
+    const oauthEnabled = this.isClaudeOAuthUsageEnabled()
     const claudeTarget = this.claudeFetchTarget
     // Why: capture before the resolver await so an account switch during it invalidates both the snapshot and the state apply.
     const claudeGeneration = this.claudeFetchGeneration
     const claudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
-    if (signal.aborted) {
+    if (signal.aborted || claudeGeneration !== this.claudeFetchGeneration) {
       return
     }
     this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration, claudeTarget)
+    // After the snapshot: statusLine posts are dropped until one names the selected account.
+    if (!oauthEnabled || !this.isClaudeOAuthUsageEnabled()) {
+      this.updateState({ ...this.state, claude: this.claudeUsageWithoutOAuth() })
+      return
+    }
     const claudeProvenance = claudeAuthPreparation?.provenance ?? 'system'
     const previousState = this.state
 
@@ -105,20 +111,24 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       claude: this.withFetchingStatus(previousState.claude, 'claude')
     })
 
-    const claude = await fetchClaudeRateLimits({
-      authPreparation: claudeAuthPreparation,
-      allowPtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
-      allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
-      networkProxySettings: this.networkProxySettingsResolver?.(),
-      signal
-    }).catch((err): ProviderRateLimits => ({
-      provider: 'claude',
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error: err instanceof Error ? err.message : 'Unknown error',
-      status: 'error'
-    }))
+    const claude = await import('../providers/claude/claude-active-usage-fetch')
+      .then(({ fetchActiveClaudeRateLimits }) =>
+        fetchActiveClaudeRateLimits({
+          authPreparation: claudeAuthPreparation,
+          allowPtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
+          allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
+          networkProxySettings: this.networkProxySettingsResolver?.(),
+          signal: this.claudeUsageFetchSignal(signal)
+        })
+      )
+      .catch((err): ProviderRateLimits => ({
+        provider: 'claude',
+        session: null,
+        weekly: null,
+        updatedAt: Date.now(),
+        error: err instanceof Error ? err.message : 'Unknown error',
+        status: 'error'
+      }))
 
     if (signal.aborted) {
       return
@@ -136,6 +146,8 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
 
     if (shouldApplyClaude) {
       this.trackActiveFailureStreak('claude', claude)
+      const home = claudeAuthPreparation?.configDir
+      this.rememberUsageReadingAccount('claude', claudeTarget, home, claudeProvenance)
     }
     this.updateState({
       ...this.state,
@@ -146,6 +158,13 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
   }
 
   protected async runFetchGrokOnlyCycle(signal: AbortSignal): Promise<void> {
+    if (signal.aborted) {
+      return
+    }
+    const [{ readGrokAuthSession }, { fetchGrokRateLimits }] = await Promise.all([
+      import('../providers/grok/grok-auth'),
+      import('../providers/grok/grok-fetcher')
+    ])
     if (signal.aborted) {
       return
     }

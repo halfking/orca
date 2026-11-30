@@ -30,7 +30,9 @@ function orca(args, label) {
     out = execFileSync('orca', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   } catch (error) {
     out = `${error.stdout ?? ''}${error.stderr ?? ''}`
-    throw new Error(`orca ${args.slice(0, 3).join(' ')} failed: ${out.replace(/\s+/g, ' ').slice(0, 400)}`)
+    throw new Error(
+      `orca ${args.slice(0, 3).join(' ')} failed: ${out.replace(/\s+/g, ' ').slice(0, 400)}`
+    )
   }
   process.stdout.write(`[${label}] ok\n`)
   return JSON.parse(out)
@@ -38,15 +40,31 @@ function orca(args, label) {
 
 orca(['orchestration', 'run-use', '--id', RUN, '--from', COORDINATOR, '--json'], 'run-use')
 
-const tasks = orca(['orchestration', 'task-list', '--run', RUN, '--json'], 'task-list').result.tasks ?? []
+const tasks =
+  orca(['orchestration', 'task-list', '--run', RUN, '--json'], 'task-list').result.tasks ?? []
 const implB = tasks.find((task) => task.task_title === 'record what the merge actually did')
-if (!implB) throw new Error('no runtime task for impl_b; the run is not the bound one')
+if (!implB) {
+  throw new Error('no runtime task for impl_b; the run is not the bound one')
+}
 const oldTestB = tasks.find((task) => task.task_title === 'tests for the merge record')
-if (!oldTestB) throw new Error('no runtime task for the first test_b attempt')
+if (!oldTestB) {
+  throw new Error('no runtime task for the first test_b attempt')
+}
 if (oldTestB.status !== 'failed') {
   orca(
-    ['orchestration', 'task-update', '--id', oldTestB.id, '--status', 'failed', '--run', RUN,
-      '--from', COORDINATOR, '--json'],
+    [
+      'orchestration',
+      'task-update',
+      '--id',
+      oldTestB.id,
+      '--status',
+      'failed',
+      '--run',
+      RUN,
+      '--from',
+      COORDINATOR,
+      '--json'
+    ],
     'task-update: first test_b -> failed'
   )
 }
@@ -54,28 +72,62 @@ if (oldTestB.status !== 'failed') {
 // A fresh worktree, not the old one: the rejected work is the evidence for why this retry exists, and
 // reusing it would quietly destroy the only record of the first attempt.
 const created = orca(
-  ['worktree', 'create', '--name', WORKTREE_NAME, '--repo', `path:${REPO}`,
-    '--base-branch', 'halfking/impl_b', '--setup', 'run', '--json'],
+  [
+    'worktree',
+    'create',
+    '--name',
+    WORKTREE_NAME,
+    '--repo',
+    `path:${REPO}`,
+    '--base-branch',
+    'halfking/impl_b',
+    '--setup',
+    'run',
+    '--json'
+  ],
   `worktree create ${WORKTREE_NAME}`
 )
 const worktreePath =
   created.result?.worktree?.path ?? created.result?.worktreePath ?? created.result?.path
 if (!worktreePath) {
-  throw new Error(`worktree create returned no path: ${JSON.stringify(created.result).slice(0, 300)}`)
+  throw new Error(
+    `worktree create returned no path: ${JSON.stringify(created.result).slice(0, 300)}`
+  )
 }
 
 const spec = PLAN.tasks.find((task) => task.id === 'test_b').spec
 const createdTask = orca(
-  ['orchestration', 'task-create', '--spec', spec,
-    '--task-title', 'tests for the merge record (attempt 2)',
-    '--deps', JSON.stringify([implB.id]), '--json'],
+  [
+    'orchestration',
+    'task-create',
+    '--spec',
+    spec,
+    '--task-title',
+    'tests for the merge record (attempt 2)',
+    '--deps',
+    JSON.stringify([implB.id]),
+    '--json'
+  ],
   'task-create'
 )
 const taskId = createdTask.result.task?.id ?? createdTask.result.id ?? createdTask.result.taskId
 
 const started = orca(
-  ['orchestration', 'worker-start', '--task', taskId, '--run', RUN,
-    '--worktree', `path:${worktreePath}`, '--agent', 'opencode', '--from', COORDINATOR, '--json'],
+  [
+    'orchestration',
+    'worker-start',
+    '--task',
+    taskId,
+    '--run',
+    RUN,
+    '--worktree',
+    `path:${worktreePath}`,
+    '--agent',
+    'opencode',
+    '--from',
+    COORDINATOR,
+    '--json'
+  ],
   'worker-start'
 )
 const dispatchId = started.result?.dispatchId ?? null

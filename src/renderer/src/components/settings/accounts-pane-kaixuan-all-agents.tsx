@@ -31,7 +31,7 @@ import { AlertTriangle, Loader2, Trash2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
-import { SearchableSetting } from './SearchableSetting'
+import { SearchableSetting } from './section-layout/SearchableSetting'
 import {
   KAIXUAN_PRESETS,
   type ProviderPresetDefinition
@@ -41,8 +41,8 @@ import {
   buildAgentProviderEnv,
   isAgentProviderEnvMapped
 } from '../../../../shared/agent-provider-env'
-import type { TuiAgent } from '../../../../shared/tui-agent'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
 type SettingsApiLike = {
   get: () => Promise<GlobalSettings>

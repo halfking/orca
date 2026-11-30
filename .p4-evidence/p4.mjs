@@ -10,7 +10,7 @@
 
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 const REPO = '/Users/xutaohuang/workspace/ai/orca-wt-orca2'
 const EVIDENCE = join(REPO, '.p4-evidence')
@@ -42,7 +42,9 @@ function orca(args, label) {
   } catch (error) {
     stdout = `${error.stdout ?? ''}${error.stderr ?? ''}`
     writeFileSync(join(EVIDENCE, `${label}.json`), stdout)
-    throw new Error(`orca ${args.slice(0, 3).join(' ')} failed: ${stdout.replace(/\s+/g, ' ').slice(0, 300)}`)
+    throw new Error(
+      `orca ${args.slice(0, 3).join(' ')} failed: ${stdout.replace(/\s+/g, ' ').slice(0, 300)}`
+    )
   }
   writeFileSync(join(EVIDENCE, `${label}.json`), stdout)
   return JSON.parse(stdout)
@@ -61,7 +63,12 @@ function ledgerRecord(run, task, receipt, launch) {
     placement: { worktree: launch.worktree, base: launch.base, isolation: 'worktree' },
     state: 'ready',
     nextAction: [
-      'orca', 'orchestration', 'worker-show', '--dispatch', receipt?.result?.dispatchId ?? '', '--json'
+      'orca',
+      'orchestration',
+      'worker-show',
+      '--dispatch',
+      receipt?.result?.dispatchId ?? '',
+      '--json'
     ]
   }
 }
@@ -81,19 +88,27 @@ if (command === 'run-create') {
   const planId = rest[0]
   const label = rest[1] ?? planId
   const task = PLAN_TASK.get(planId)
-  if (!task) throw new Error(`unknown plan task ${planId}`)
+  if (!task) {
+    throw new Error(`unknown plan task ${planId}`)
+  }
   const next = state()
-  const depIds = (rest.slice(2).length ? rest.slice(2) : task.deps ?? []).map((dep) => {
+  const depIds = (rest.slice(2).length ? rest.slice(2) : (task.deps ?? [])).map((dep) => {
     const id = next.tasks[dep]
-    if (!id) throw new Error(`dependency ${dep} has no runtime task id yet`)
+    if (!id) {
+      throw new Error(`dependency ${dep} has no runtime task id yet`)
+    }
     return id
   })
   const receipt = orca(
     [
-      'orchestration', 'task-create',
-      '--spec', task.spec,
-      '--task-title', task.title ?? task.id,
-      '--deps', JSON.stringify(depIds),
+      'orchestration',
+      'task-create',
+      '--spec',
+      task.spec,
+      '--task-title',
+      task.title ?? task.id,
+      '--deps',
+      JSON.stringify(depIds),
       '--json'
     ],
     label
@@ -108,12 +123,16 @@ if (command === 'run-create') {
   const task = PLAN_TASK.get(planId)
   const next = state()
   const runtimeTaskId = next.tasks[planId]
-  if (!runtimeTaskId) throw new Error(`${planId} has no runtime task id`)
+  if (!runtimeTaskId) {
+    throw new Error(`${planId} has no runtime task id`)
+  }
   const base = planId.startsWith('audit_') ? next.auditBase[planId.replace('audit_', '')] : null
   if (planId.startsWith('audit_') && !base) {
     throw new Error(`audit base for ${planId} unresolved; the implementer branch is unknown`)
   }
-  const name = planId.replace(/^impl_/, 'pilot-impl-').replace(/^test_/, 'pilot-test-')
+  const name = planId
+    .replace(/^impl_/, 'pilot-impl-')
+    .replace(/^test_/, 'pilot-test-')
     .replace(/^audit_/, 'pilot-audit-')
   const baseRef = base ?? 'pilot/p4-two-task-pilot'
   // `worker-start --worktree new-child` does not exist in orca 1.4.197: --worktree takes a repo
@@ -130,23 +149,35 @@ if (command === 'run-create') {
     ? { result: { worktree: found } }
     : orca(
         [
-          'worktree', 'create',
-          '--name', name,
-          '--repo', `path:${REPO}`,
-          '--base-branch', baseRef,
-          '--setup', 'skip',
+          'worktree',
+          'create',
+          '--name',
+          name,
+          '--repo',
+          `path:${REPO}`,
+          '--base-branch',
+          baseRef,
+          '--setup',
+          'skip',
           '--json'
         ],
         `${label}-worktree-create`
       )
   const worktreePath = created.result?.worktree?.path
-  if (!worktreePath) throw new Error(`no worktree path for ${name}`)
+  if (!worktreePath) {
+    throw new Error(`no worktree path for ${name}`)
+  }
   const argv = [
-    'orchestration', 'worker-start',
-    '--task', runtimeTaskId,
-    '--worktree', `path:${worktreePath}`,
-    '--agent', task.agent,
-    '--from', COORDINATOR,
+    'orchestration',
+    'worker-start',
+    '--task',
+    runtimeTaskId,
+    '--worktree',
+    `path:${worktreePath}`,
+    '--agent',
+    task.agent,
+    '--from',
+    COORDINATOR,
     '--json'
   ]
   const receipt = orca(argv, label)
@@ -175,21 +206,23 @@ if (command === 'run-create') {
   const planId = rest[0]
   const label = rest[1] ?? planId
   const next = state()
-  const task = PLAN_TASK.get(planId)
+  const _task = PLAN_TASK.get(planId)
   const receipt = orca(
     [
-      'orchestration', 'gate-create',
-      '--task', next.tasks[planId],
-      '--question', 'Did every audit in this run return pass or pass_with_findings?',
-      '--options', '["pass","fail"]',
+      'orchestration',
+      'gate-create',
+      '--task',
+      next.tasks[planId],
+      '--question',
+      'Did every audit in this run return pass or pass_with_findings?',
+      '--options',
+      '["pass","fail"]',
       '--json'
     ],
     label
   )
   process.stdout.write(`${JSON.stringify(receipt.result?.gate ?? receipt.result)}\n`)
 } else {
-  process.stderr.write(
-    'usage: p4.mjs <run-create|task-create|start|note-branch|gate-create> ...\n'
-  )
+  process.stderr.write('usage: p4.mjs <run-create|task-create|start|note-branch|gate-create> ...\n')
   process.exitCode = 1
 }

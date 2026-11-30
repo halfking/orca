@@ -17,7 +17,7 @@ const {
 const { KAIXUAN_PRESETS, BUILT_IN_PROVIDER_IDS } =
   await import('../../shared/provider-preset-types')
 import type { ProviderPresetDefinition } from '../../shared/provider-preset-types'
-import { parseTomlTableHeaderPath } from './config-toml-key-path'
+import { parseTomlTableHeaderPath } from './configuration/toml/config-toml-key-path'
 
 // A custom provider used in the v4 tests. Mirrors the GLM-5.2 setup in
 // docs/site/content/docs/agents/glm-agent.mdx so the test exercises the same

@@ -8,7 +8,7 @@ import { Button } from '../ui/button'
 import { Label } from '../ui/label'
 import { Badge } from '../ui/badge'
 import { Input } from '../ui/input'
-import { SearchableSetting } from './SearchableSetting'
+import { SearchableSetting } from './section-layout/SearchableSetting'
 import type { ProviderPresetDefinition } from '../../../../shared/provider-preset-types'
 import {
   parseOpenCodeModelIds,

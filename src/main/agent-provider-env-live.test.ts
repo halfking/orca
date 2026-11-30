@@ -27,7 +27,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { AGENT_PROVIDER_ENV, buildAgentProviderEnv } from '../shared/agent-provider-env'
-import type { TuiAgent } from '../shared/tui-agent'
+import type { TuiAgent } from '../shared/agent-launch/catalog/tui-agent'
 
 const LIVE = process.env.ORCA_LIVE_AGENT_PROVIDER_SMOKE === '1'
 

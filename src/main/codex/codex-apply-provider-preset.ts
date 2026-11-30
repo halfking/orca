@@ -22,9 +22,9 @@
 // direct bearer token (see Codex "Configuration Reference — model_providers").
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { getSystemCodexHomePath } from './codex-home-paths'
-import { getTomlSections, type TomlSection } from './config-toml-runtime-owned-sections'
-import { joinPreservingTrailingNewline } from './config-toml-line-scan'
+import { getSystemCodexHomePath } from './configuration/homes/codex-home-paths'
+import { getTomlSections, type TomlSection } from './configuration/toml/config-toml-runtime-owned-sections'
+import { joinPreservingTrailingNewline } from './configuration/toml/config-toml-line-scan'
 import type { KaixuanPresetId, ProviderPresetDefinition } from '../../shared/provider-preset-types'
 import { KAIXUAN_PRESETS } from '../../shared/provider-preset-types'
 

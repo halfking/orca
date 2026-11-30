@@ -1,16 +1,25 @@
-import { makePaneKey } from '../../../../shared/stable-pane-id'
+import { adoptMaterializedRuntimePtySpawn } from './spawn-early'
+import { createRuntimePtySpawnState } from './spawn-state'
+import { getProviderForPty, hasPtyProviderForInspection, localProvider } from '../provider/registry'
+import {
+  getLocalAutomaticWorkStatus,
+  localTerminalLimit,
+  resumeLocalAutomaticWork
+} from '../../../daemon/providers/lifecycle/daemon-automatic-work-resume'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { claimRuntimePaneCreate, makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
+import { requestRepaintFromRuntimeController } from './pty-repaint-request'
 import { spawnPtyFromRuntimeController } from './spawn'
 import {
   killPtyFromRuntimeController,
-  markReversibleStopsFromRuntimeController,
   retireRejectedPtyFromRuntimeController,
   stopAndWaitPtyFromRuntimeController
 } from './kill'
 import {
   attachPtyFromRuntimeController,
   clearBufferFromRuntimeController,
+  resetInputModesFromRuntimeController,
   confirmForegroundProcessFromRuntimeController,
   confirmShellForegroundFromRuntimeController,
   getCwdFromRuntimeController,
@@ -19,71 +28,108 @@ import {
   getSizeFromRuntimeController,
   hasChildProcessesFromRuntimeController,
   hasPtyFromRuntimeController,
+  getPtyAvailabilityFromRuntimeController,
   hasRendererSerializerFromRuntimeController,
+  supportsForegroundObservationFromRuntimeController,
   inspectProcessFromRuntimeController,
   probePtyLivenessFromRuntimeController,
   resizePtyFromRuntimeController,
-  serializeProviderBufferFromRuntimeController,
   waitForRendererSerializerFromRuntimeController,
   writePtyFromRuntimeController
 } from './operations'
+import {
+  canProvideAuthoritativeBufferSnapshotFromRuntimeController,
+  serializeProviderBufferFromRuntimeController,
+  supportsVisibleProjectionSnapshotFromRuntimeController
+} from './provider-buffer-snapshot'
 import { supportsForegroundProcessEvidenceFromRuntimeController } from './foreground-process-evidence-capability'
 import {
+  listLocalProcessesForExitProofFromRuntimeController,
   listProcessesFromRuntimeController,
   listProcessesWithHostScopeFromRuntimeController
 } from './inventory-operations'
+import { observeInProcessWorkerExits } from './in-process-exit-observer'
 
 export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): void {
   const { runtime, adoptStablePane, requestSerializedBuffer } = deps
 
+  observeInProcessWorkerExits(runtime)
   runtime?.setPtyController({
     claimStablePaneCreate: (args) => {
       const paneKey = makePaneKey(args.tabId, args.leafId)
       const ownerKey = makePaneSpawnReservationKey(args.worktreeId, args.connectionId, paneKey)
       return ownerKey ? claimRuntimePaneCreate(ownerKey) : () => {}
     },
-    adoptStablePane,
+    adoptStablePane: async (args) => {
+      const adopted = await adoptStablePane(args)
+      if (adopted) {
+        await adoptMaterializedRuntimePtySpawn(
+          createRuntimePtySpawnState(deps, { ...args, adoptedStablePane: adopted })
+        )
+      }
+      return adopted
+    },
     spawn: async (args) => spawnPtyFromRuntimeController(deps, args),
-    write: (ptyId, data) => writePtyFromRuntimeController(ptyId, data),
-    writeWithSettlement: (ptyId, data) =>
-      writePtyFromRuntimeController(ptyId, data, { waitForSettlement: true }),
+    // Local owner only: an SSH host's gate belongs to that host's own runtime.
+    terminalLimit: (update) => localTerminalLimit(localProvider, update),
+    getAutomaticWorkStatus: () => getLocalAutomaticWorkStatus(localProvider),
+    resumeAutomaticWork: () => resumeLocalAutomaticWork(localProvider),
+    write: (ptyId, data, inputKind) => writePtyFromRuntimeController(deps, ptyId, data, inputKind),
+    writeWithSettlement: (ptyId, data, inputKind) =>
+      writePtyFromRuntimeController(deps, ptyId, data, inputKind, { waitForSettlement: true }),
     probePtyLiveness: (ptyId) => probePtyLivenessFromRuntimeController(deps, ptyId),
-    // Why: subscriber-driven ingestion for daemon sessions no renderer pane
-    // ever attached. Local daemon sessions only — SSH panes have their own
-    // lease machinery, and the in-process local provider streams without
-    // attach. Attach-only and false-on-doubt: never creates or resizes.
+    // Attach-only ingestion serves unmounted daemon sessions without creating/resizing; SSH uses leases and local PTYs already stream.
     attach: (ptyId) => attachPtyFromRuntimeController(deps, ptyId),
     kill: (ptyId) => killPtyFromRuntimeController(deps, ptyId),
-    retireRejectedPty: (ptyId, stopConfirmed) =>
-      retireRejectedPtyFromRuntimeController(deps, ptyId, stopConfirmed),
-    markReversibleStops: (ptyIds) => markReversibleStopsFromRuntimeController(deps, ptyIds),
+    retireRejectedPty: (ptyId, stopConfirmed, incarnationId) =>
+      retireRejectedPtyFromRuntimeController(deps, ptyId, stopConfirmed, incarnationId),
     stopAndWait: (ptyId, opts) => stopAndWaitPtyFromRuntimeController(deps, ptyId, opts),
     getForegroundProcess: (ptyId) => getForegroundProcessFromRuntimeController(ptyId),
+    supportsForegroundObservation: (ptyId) =>
+      supportsForegroundObservationFromRuntimeController(ptyId),
     inspectProcess: (ptyId, options) => inspectProcessFromRuntimeController(ptyId, options),
     confirmForegroundProcess: (ptyId) => confirmForegroundProcessFromRuntimeController(ptyId),
     confirmShellForeground: (ptyId) => confirmShellForegroundFromRuntimeController(ptyId),
+    // Why local only: the daemon that outlives main is this host's.
+    setLaunchNote: (ptyId, change) => {
+      if (hasPtyProviderForInspection(ptyId)) {
+        getProviderForPty(ptyId).setLaunchNote?.(ptyId, change)
+      }
+    },
     getCwd: (ptyId) => getCwdFromRuntimeController(ptyId),
     hasChildProcesses: (ptyId) => hasChildProcessesFromRuntimeController(ptyId),
     clearBuffer: (ptyId) => clearBufferFromRuntimeController(deps, ptyId),
+    resetInputModes: (ptyId) => resetInputModesFromRuntimeController(deps, ptyId),
+    reportFocusLost: async (ptyId) => {
+      try {
+        await getProviderForPty(ptyId).reportFocusLost?.(ptyId)
+      } catch {
+        /* best effort: an older daemon rejects the request */
+      }
+    },
     hasPty: (ptyId) => hasPtyFromRuntimeController(deps, ptyId),
-    listProcesses: (connectionId, opts) =>
-      listProcessesFromRuntimeController(deps, connectionId, opts),
+    getPtyAvailability: (ptyId) => getPtyAvailabilityFromRuntimeController(deps, ptyId),
+    listProcesses: (hostId, opts) => listProcessesFromRuntimeController(deps, hostId, opts),
+    listLocalProcessesForExitProof: () => listLocalProcessesForExitProofFromRuntimeController(deps),
     listProcessesWithHostScope: (opts) =>
       listProcessesWithHostScopeFromRuntimeController(deps, opts),
-    supportsForegroundProcessEvidence: (connectionId) =>
-      supportsForegroundProcessEvidenceFromRuntimeController(connectionId),
+    supportsForegroundProcessEvidence: (hostId) =>
+      supportsForegroundProcessEvidenceFromRuntimeController(hostId),
     serializeBuffer: (ptyId, opts) => {
-      // Why: mobile xterm must start from the desktop's exact screen state/dimensions before live TUI chunks render correctly.
+      // Mobile needs exact screen state and geometry before rendering live TUI output.
       return requestSerializedBuffer(ptyId, opts)
     },
-    serializeProviderBuffer: (ptyId, opts) =>
-      serializeProviderBufferFromRuntimeController(ptyId, opts),
+    serializeProviderBuffer: serializeProviderBufferFromRuntimeController,
+    supportsVisibleProjectionSnapshot: supportsVisibleProjectionSnapshotFromRuntimeController,
+    canProvideAuthoritativeBufferSnapshot:
+      canProvideAuthoritativeBufferSnapshotFromRuntimeController,
     hasRendererSerializer: (ptyId) => hasRendererSerializerFromRuntimeController(ptyId),
     getRendererSerializerGeneration: (ptyId) =>
       getRendererSerializerGenerationFromRuntimeController(ptyId),
     waitForRendererSerializer: (ptyId, afterGeneration, timeoutMs, signal) =>
       waitForRendererSerializerFromRuntimeController(ptyId, afterGeneration, timeoutMs, signal),
     getSize: (ptyId) => getSizeFromRuntimeController(ptyId),
-    resize: (ptyId, cols, rows) => resizePtyFromRuntimeController(ptyId, cols, rows)
+    resize: (ptyId, cols, rows) => resizePtyFromRuntimeController(ptyId, cols, rows),
+    requestRepaint: (ptyId) => requestRepaintFromRuntimeController(deps, ptyId)
   })
 }

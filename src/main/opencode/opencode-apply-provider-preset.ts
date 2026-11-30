@@ -17,7 +17,7 @@ import {
   type KaixuanPresetId,
   type ProviderPresetDefinition
 } from '../../shared/provider-preset-types'
-import { resolveOpenCodeConfigDirectory } from '../../shared/opencode-config-directory'
+import { resolveOpenCodeConfigDirectory } from '../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 
 type OpenCodeApplyResult = {
   agentId: 'opencode'

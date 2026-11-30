@@ -1,13 +1,13 @@
-import { existsSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
-import { runProcess } from '../../shared/child-process/run-process'
-import type { ProcessResult } from '../../shared/child-process/process-spec'
+import { runProcess } from '@orca/process-host'
+import type { ProcessResult } from '@orca/process-host/process-spec'
 import type {
   CreateVenvResult,
   PythonEnvironment,
   PythonEnvironments
-} from '../../shared/notebook-kernel-types'
-import { venvInterpreterSegments } from '../../shared/notebook-venv-location'
+} from '../../shared/editor/notebooks/notebook-kernel-types'
+import { venvInterpreterSegments } from '../../shared/editor/notebooks/notebook-venv-location'
 
 const PROBE = 'import sys, platform; print(sys.executable); print(platform.python_version())'
 const PROBE_TIMEOUT_MS = 10_000
@@ -15,8 +15,8 @@ const WORKSPACE_ENV_DIRS = ['.venv', '.conda']
 const INSTALL_TIMEOUT_MS = 10 * 60_000
 const INSTALL_DETAIL_CHARS = 4000
 const VENV_TIMEOUT_MS = 2 * 60_000
+const PYVENV_CFG_MAX_BYTES = 64 * 1024
 
-/** `.venv`/`.conda` interpreters from the notebook's folder up to the workspace root, nearest first. */
 export function findWorkspaceInterpreters(
   notebookPath: string,
   rootPath: string | null,
@@ -27,7 +27,7 @@ export function findWorkspaceInterpreters(
   for (let dir = dirname(notebookPath); ; dir = dirname(dir)) {
     for (const envDir of WORKSPACE_ENV_DIRS.map((name) => join(dir, name))) {
       const venvInterpreter = join(envDir, ...venvInterpreterSegments(platform === 'win32'))
-      // Windows conda envs keep python.exe at the env root.
+      // Windows conda keeps python.exe at the environment root.
       const candidates =
         platform === 'win32' ? [venvInterpreter, join(envDir, 'python.exe')] : [venvInterpreter]
       const interpreter = candidates.find(exists)
@@ -62,27 +62,75 @@ async function probe(
   }
 }
 
-/** Names an interpreter after its environment folder when it lives in one. */
-function environmentName(executable: string): string {
-  // venvs keep python in bin/ or Scripts\; Windows conda envs keep it at the env root.
-  const envDir = [dirname(dirname(executable)), dirname(executable)].find(
+function environmentDir(executable: string): string | undefined {
+  return [dirname(dirname(executable)), dirname(executable)].find(
     (dir) => existsSync(join(dir, 'pyvenv.cfg')) || existsSync(join(dir, 'conda-meta'))
   )
-  return basename(envDir ?? executable)
+}
+
+function environmentName(executable: string): string {
+  return basename(environmentDir(executable) ?? executable)
+}
+
+function readFileHead(path: string, maxBytes: number): string | undefined {
+  // Reject blocking devices/FIFOs; regular procfs files may still report size zero.
+  if (!existsSync(path) || !statSync(path).isFile()) {
+    return undefined
+  }
+  const fd = openSync(path, 'r')
+  try {
+    const buffer = Buffer.alloc(maxBytes)
+    return buffer.toString('utf8', 0, readSync(fd, buffer, 0, maxBytes, 0))
+  } finally {
+    closeSync(fd)
+  }
+}
+
+function recordedVersion(envDir: string): string | undefined {
+  try {
+    // Bound bytes even when stat lies: repositories can link pyvenv.cfg to endless files.
+    const cfg = readFileHead(join(envDir, 'pyvenv.cfg'), PYVENV_CFG_MAX_BYTES)
+    const match = cfg && /^\s*version(?:_info)?\s*=\s*(\d+\.\d+(?:\.\d+)?)/m.exec(cfg)
+    if (match) {
+      return match[1]
+    }
+    const condaMeta = join(envDir, 'conda-meta')
+    if (existsSync(condaMeta)) {
+      for (const entry of readdirSync(condaMeta)) {
+        const match = /^python-(\d+\.\d+(?:\.\d+)?)-.*\.json$/.exec(entry)
+        if (match) {
+          return match[1]
+        }
+      }
+    }
+  } catch {}
+  return undefined
+}
+
+function describeWithoutRunning(interpreter: string): PythonEnvironment {
+  const envDir = environmentDir(interpreter)
+  const version = envDir === undefined ? undefined : recordedVersion(envDir)
+  const name = basename(envDir ?? interpreter)
+  return version ? { path: interpreter, name, version } : { path: interpreter, name }
 }
 
 export function describePython(path: string): Promise<PythonEnvironment | null> {
   return probe(path, [], environmentName)
 }
 
+/** Untrusted repositories may ship interpreter binaries; inspect files without executing them until trusted. */
 export async function listPythonEnvironments(
   notebookPath: string,
-  rootPath: string | null
+  rootPath: string | null,
+  { runWorkspaceInterpreters }: { runWorkspaceInterpreters: boolean }
 ): Promise<PythonEnvironments> {
   const pathCommands =
     process.platform === 'win32' ? [['py', '-3'], ['python']] : [['python3'], ['python']]
+  const workspaceInterpreters = findWorkspaceInterpreters(notebookPath, rootPath)
   const [workspace, onPath] = await Promise.all([
-    Promise.all(findWorkspaceInterpreters(notebookPath, rootPath).map(describePython)),
+    runWorkspaceInterpreters
+      ? Promise.all(workspaceInterpreters.map(describePython))
+      : workspaceInterpreters.map(describeWithoutRunning),
     Promise.all(
       pathCommands.map(([program, ...args]) =>
         probe(program, args, () => [program, ...args].join(' '))
@@ -116,14 +164,13 @@ function errorDetail(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** `pip install -U ipykernel` into the interpreter's environment, bootstrapping pip if it has none. */
 export async function installIpykernel(python: string): Promise<{ ok: boolean; detail: string }> {
   const run = (args: string[], timeoutMs = INSTALL_TIMEOUT_MS) =>
     runProcess({ program: python, args, timeoutMs })
   const pipInstall = ['-m', 'pip', 'install', '-U', 'ipykernel']
   try {
     let installed = await run(pipInstall)
-    // Why: uv-created venvs ship without pip; the stdlib's ensurepip bootstraps it.
+    // uv environments may omit pip; bootstrap it with stdlib ensurepip.
     if (installed.code !== 0 && installed.stderr.includes('No module named pip')) {
       await run(['-m', 'ensurepip'])
       installed = await run(pipInstall)
@@ -131,7 +178,7 @@ export async function installIpykernel(python: string): Promise<{ ok: boolean; d
     if (installed.code !== 0) {
       return { ok: false, detail: failureDetail(installed) }
     }
-    // Why: pip can succeed while a dependency such as pyzmq still fails to import.
+    // Successful pip does not prove native dependencies like pyzmq can import.
     const imported = await run(['-c', 'import ipykernel, jupyter_client.manager'], PROBE_TIMEOUT_MS)
     return imported.code === 0
       ? { ok: true, detail: '' }
@@ -141,14 +188,13 @@ export async function installIpykernel(python: string): Promise<{ ok: boolean; d
   }
 }
 
-/** Creates `<parent>/.venv` from `python` unless it exists, then installs ipykernel into it. */
 export async function createNotebookVenv(
   python: string,
   parent: string
 ): Promise<CreateVenvResult> {
   const venvPath = join(parent, '.venv')
   const interpreter = join(venvPath, ...venvInterpreterSegments(process.platform === 'win32'))
-  // Why: re-running venv over an existing one can repoint it to another Python and strand its packages.
+  // Recreating an existing venv can switch Python and strand installed packages.
   if (!existsSync(interpreter)) {
     try {
       const created = await runProcess({
