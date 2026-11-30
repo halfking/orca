@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-vi.mock('../../shared/opencode-config-directory', () => ({
+vi.mock('../../shared/agent-launch/plugins/opencode/opencode-config-directory', () => ({
   resolveOpenCodeConfigDirectory: () => {
     const home = process.env.OPENCODE_TEST_HOME
     if (!home) {

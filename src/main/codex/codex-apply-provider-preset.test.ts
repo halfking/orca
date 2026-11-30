@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-vi.mock('./codex-home-paths', () => ({
+vi.mock('./configuration/homes/codex-home-paths', () => ({
   getSystemCodexHomePath: () => process.env.CODEX_TEST_HOME ?? '/tmp/codex-test'
 }))
 
