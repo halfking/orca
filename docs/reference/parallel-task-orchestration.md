@@ -2,7 +2,7 @@
 
 本文回答一个具体问题：**在 Orca 上并行推进多个任务，怎样让它们互不干扰、同步推进、各自独立审计与测试、最后安全合并，并且让每一条调度路径都可查。**
 
-所有结论都基于本仓库代码与本机 `orca` CLI 实测（`orca` 1.4.197，`agent-context` 报告 237 条命令）。命令与文件证据见文末附录。
+所有结论都基于本仓库代码与本机 `orca` CLI 实测（`orca` 1.4.214，`agent-context` 报告 419 条命令）。命令与文件证据见文末附录。
 
 ---
 
@@ -14,7 +14,7 @@
 
 | 缺口                           | 性质                                         | 证据                                             |
 | ------------------------------ | -------------------------------------------- | ------------------------------------------------ |
-| 审计 / 测试角色无原生约束      | 编排层没有 verdict、reviewer、merge 任何原语 | 237 条命令中无 merge/audit/verdict 动词          |
+| 审计 / 测试角色无原生约束      | 编排层没有 verdict、reviewer、merge 任何原语 | 419 条命令中无 merge/audit/verdict 动词          |
 | 合并无原语、无门禁             | 并行推进的终点（合并）完全没有被建模         | 同上；仅有 dispatch 期 stale-base 保护           |
 | 调度路径无单一视图、无历史账本 | 状态是"当前快照"，不是"决策路径"             | DB 无事件表；`worker-start` 收据只在调用瞬间返回 |
 
@@ -51,21 +51,21 @@ L4 合并层  合并协议 + 合并脚本（rebase → 回归 → 合入 → 冲
 
 ### 2.1 已经有的（不要重造）
 
-| 需求        | Orca 机制                                                                                                                       | 证据                                                                                                                      |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| R1 隔离     | `--worktree new-child` / `new-top-level` / `current` / `<selector>`，每 worker 独立 git worktree 与终端                         | `orca orchestration worker-start --help`；`src/main/runtime/rpc/methods/orchestration/worker/worker-worktree-creation.ts` |
-| R2 同步     | `--deps <json_array>` 依赖；Task 状态机 `pending/ready/dispatched/completed/failed/blocked/circuit_broken`；`task-list --ready` | `db/lifecycle-transition.ts:67,81`；`worker/task-deps-argument.ts`                                                        |
-| R2 门禁     | `gate-create` / `gate-resolve` / `gate-list`，按 Task 阻断                                                                      | `rpc/methods/orchestration/gates/gates.ts`                                                                                |
-| R5 模型路由 | `--agent claude\|codex\|cursor\|antigravity\|muse\|zcode\|opencode\|opencode2` + `--model <id>` + `--effort <level>`            | `worker/worker-launch-preferences.ts`                                                                                     |
-| R2 漂移     | 基线落后 > 20 commit 拒绝派发；spec 内 `allow-stale-base: true` 可覆盖                                                          | `coordinator-stale-base-flag.ts:4,6`；`coordinator-task-dispatch.ts:82-91`                                                |
-| 状态可查    | `run-show` / `task-list` / `dispatch-show` / `worker-list` / `worker-show` / `gate-list`，均可 `--json`                         | `orca orchestration --help`                                                                                               |
-| 存活判据    | `live` / `unverifiable` / `exited` 三态；`projection.attention` + 字面 `projection.nextAction` argv                             | `worker/worker-list-projection.ts`                                                                                        |
+| 需求        | Orca 机制                                                                                                                                                             | 证据                                                                                                                                      |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| R1 隔离     | `--worktree new-child` / `new-top-level` / `current` / `<selector>`，每 worker 独立 git worktree 与终端                                                               | `orca orchestration worker-start --help`；`src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation.ts` |
+| R2 同步     | `--deps <json_array>` 依赖；Task 状态机 `pending/ready/dispatched/completed/failed/blocked`（`circuit_broken` 是 Dispatch 状态，不是 Task 状态）；`task-list --ready` | `db/lifecycle-transition.ts:68,81`；`worker/start/admission/task-deps-argument.ts`                                                        |
+| R2 门禁     | `gate-create` / `gate-resolve` / `gate-list`，按 Task 阻断                                                                                                            | `rpc/methods/orchestration/gates/gates.ts`                                                                                                |
+| R5 模型路由 | `--agent claude\|codex\|cursor\|antigravity\|muse\|zcode\|opencode\|opencode2` + `--model <id>` + `--effort <level>`                                                  | `worker/start/launch/worker-launch-preferences.ts`                                                                                        |
+| R2 漂移     | 基线落后 > 20 commit 拒绝派发；spec 内 `allow-stale-base: true` 可覆盖                                                                                                | `coordinator/dispatch/coordinator-stale-base-flag.ts:2,5,6`；`coordinator/dispatch/coordinator-task-dispatch.ts:77-85`                    |
+| 状态可查    | `run-show` / `task-list` / `dispatch-show` / `worker-list` / `worker-show` / `gate-list`，均可 `--json`                                                               | `orca orchestration --help`                                                                                                               |
+| 存活判据    | `live` / `unverifiable` / `exited` 三态；`projection.attention` + 字面 `projection.nextAction` argv                                                                   | `worker/fleet/worker-list-projection.ts`                                                                                                  |
 
 **记录能力的底子已经有了**：`worker_dispatches` 表存 `start_options`(JSON)、`effects`(JSON)、`residual_resources`(JSON)、`stage`、`worktree_id`、`agent_terminal_handle`（`db/schema/create-core-tables-sql.ts:144-162`）。也就是说**每次调度的原始参数已经落库**——只是没有任何命令把它们按"路径"呈现出来。这是 L3 成本低的原因。
 
 ### 2.2 缺的
 
-1. **没有 merge / audit / verdict / review 任何原语**。`orca agent-context --json` 全量扫描 237 条命令，与 merge/audit/verdict 相关的只有 `worktree rm` 和一条在说明里提到 review 的 `orchestration send`。合并这件事在上游编排模型里根本不存在——Run 的终点是"所有 Dispatch 结算"，不是"变更合入基线"。
+1. **没有 merge / audit / verdict / review 任何原语**。`orca agent-context --json` 全量扫描 419 条命令，与 merge/audit/verdict 相关的只有 `worktree rm`（删分支时要求能证明已合并）；说明里提到 review/issue 的只有 `reference add` / `reference find` / `reference list` / `reference remove` 这几条把外部引用挂到工作区的命令。合并这件事在上游编排模型里根本不存在——Run 的终点是"所有 Dispatch 结算"，不是"变更合入基线"。
 2. **审计没有独立性约束**。上游 `coordinator-loop.md` 只写了"review-only `worker_done` 授权综合发现，不授权协调者改文件"，这是一条**纪律**，不是机制。
 3. **没有历史事件流**。DB 里有当前状态快照与 `mutation_receipts`，但没有 append-only 的调度事件表。
 4. **没有写集冲突分析**。`worker_done --files-modified` 提供了原料，但没人计算任务两两之间的文件重叠，也就没人据此决定合并顺序。
@@ -329,10 +329,10 @@ node config/scripts/orchestration-argv-contract-check.mjs --live     # 实探，
 
 **为什么从原来的一层拆成两层**：原实现把"运行时没启动、二进制停在 `runtime_unavailable`"判成 `ACCEPTED`——而这正是开发期一直所处的状态。于是它稳定地报出 7 条 `ACCEPTED`，其中就包括真实运行会失败的那条命令。**参数被解析不等于值被求值。**
 
-| 层                        | 手段                                 | 回答的问题                                     | 副作用                       |
-| ------------------------- | ------------------------------------ | ---------------------------------------------- | ---------------------------- |
-| schema（默认）            | `orca agent-context` 里二进制自己的 flag 声明 | 我们发的 flag 二进制认不认                   | 无（不起运行时、不建任何东西）|
-| 实探（`--live` 显式）     | 真的把命令交给二进制                 | 二进制解析整条命令行后会不会到运行时         | **有**：活着的运行时会执行它解析到的东西 |
+| 层                    | 手段                                          | 回答的问题                           | 副作用                                   |
+| --------------------- | --------------------------------------------- | ------------------------------------ | ---------------------------------------- |
+| schema（默认）        | `orca agent-context` 里二进制自己的 flag 声明 | 我们发的 flag 二进制认不认           | 无（不起运行时、不建任何东西）           |
+| 实探（`--live` 显式） | 真的把命令交给二进制                          | 二进制解析整条命令行后会不会到运行时 | **有**：活着的运行时会执行它解析到的东西 |
 
 实探的归类：`REJECTED`（flag 被拒）/ `SHAPE-ERROR`（flag 认得但必填缺失）/ `REACHABLE`（运行时被问到，值不成立）/ `UNVERIFIED`（运行时根本没被问到——旧的 `ACCEPTED` 就是这一类，现在它让检查失败而不是通过）。
 
@@ -426,25 +426,25 @@ node config/scripts/orchestration-merge-gate.mjs record-done --run <run> --task 
 
 ## 5. 执行阶段
 
-| 阶段 | 内容                                                                     | 验收标准                                                                      | 状态                                               |
-| ---- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------- |
-| P0   | 本文档 + `.gitignore` 放行 + AGENTS.md 挂链                              | 文档可被 git 跟踪，AGENTS.md 可跳转                                           | ✅ 完成                                            |
-| P1   | **L3 可见性**：调度账本记录器 + 单命令调度视图                           | 合成 Run 数据产出完整视图：树、DAG 阻塞、argv、写集重叠矩阵                   | ✅ 完成（19 例测试 + CLI 端到端 + lint/format）   |
-| P2   | **L0/L1 规程落地**：角色矩阵 + Task spec 模板 + 五波命令骨架编译         | 一个计划编译出完整 `orca` 命令序列，且非法计划在派发前就被拒                  | ✅ 完成（40 例测试 + 脚本生成 + `bash -n` 校验）   |
+| 阶段 | 内容                                                                     | 验收标准                                                                      | 状态                                                |
+| ---- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------- | --------------------------------------------------- |
+| P0   | 本文档 + `.gitignore` 放行 + AGENTS.md 挂链                              | 文档可被 git 跟踪，AGENTS.md 可跳转                                           | ✅ 完成                                             |
+| P1   | **L3 可见性**：调度账本记录器 + 单命令调度视图                           | 合成 Run 数据产出完整视图：树、DAG 阻塞、argv、写集重叠矩阵                   | ✅ 完成（19 例测试 + CLI 端到端 + lint/format）     |
+| P2   | **L0/L1 规程落地**：角色矩阵 + Task spec 模板 + 五波命令骨架编译         | 一个计划编译出完整 `orca` 命令序列，且非法计划在派发前就被拒                  | ✅ 完成（40 例测试 + 脚本生成 + `bash -n` 校验）    |
 | P3   | **L2/L4 门禁与合并**：verdict 校验器 + 合并脚本（rebase→回归→合入→冲突） | verdict 契约 fail-closed；真实 git 仓库上完成合入，冲突被显式报告而非静默处理 | ✅ 完成（37 例 + 端到端闭环，14 例跑真实 git 仓库） |
-| 审计 | **对上述三层做批判式复核**：模板跑自己门禁、失败方向、worktree 真路径 | 模板形状能过自己的门禁；负例真被拒；基线在别的 worktree 时真能合            | ✅ 完成（4 个真实 CLI 正/反例 + 修复见 4.7.3）    |
-| P4   | **真实 pilot**：在本仓库用两个真实任务跑完整链路                         | 两个任务零互相干扰、各自出 verdict、按建议顺序合并、账本可复盘                | 进行中：wave 0/1 已实跑，见 4.7.7 与 4.7.8        |
+| 审计 | **对上述三层做批判式复核**：模板跑自己门禁、失败方向、worktree 真路径    | 模板形状能过自己的门禁；负例真被拒；基线在别的 worktree 时真能合              | ✅ 完成（4 个真实 CLI 正/反例 + 修复见 4.7.3）      |
+| P4   | **真实 pilot**：在本仓库用两个真实任务跑完整链路                         | 两个任务零互相干扰、各自出 verdict、按建议顺序合并、账本可复盘                | 进行中：wave 0/1 已实跑，见 4.7.7 与 4.7.8          |
 
 #### 4.7.7 P4 真实 pilot：前四个缺陷只有真跑才看得见
 
 P2/P3 的"已验证"全部是**桩验证**。P4 在真 Orca（`/Applications/Orca.app` 1.4.197）里派发真实 worker，四个缺陷当场暴露，**每一个在修复前的检查里都是全绿**：
 
-| # | 缺陷                                                                 | 现场表现                                                                 | 为什么检查没抓到                                       | 修法                                          |
-| - | -------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------ | --------------------------------------------- |
-| 1 | 生成脚本从不带 `--from`                                                | 第一条派发就死：`selector_not_found`，而 selector 是 `new-child`        | 桩二进制对任何命令都给收据，不校验参数                  | 从 run-create 收据取 `coordinator_handle`，每条派发都带；取不到就拒绝发脚本 |
-| 2 | argv 校验把"运行时没启动"判成 `ACCEPTED`                             | 它稳定报 7 条 `ACCEPTED`，其中包含真实会失败的那条                      | 开发期运行时一直没启动，fail-open 恰好是常态            | 拆成 schema（默认）+ 实探（`--live`）；未求值即 `UNVERIFIED` 并让检查失败 |
-| 3 | `claude` 没有预信任预设                                                | 每个 claude worker 停在首次启动的信任弹窗，dispatch 死在 `agent_readiness` | 桩不启动 agent，弹窗不存在                             | `preflightTrust: 'claude'`，只写 `~/.claude.json` 的 `hasTrustDialogAccepted` |
-| 4 | 桩自造 `run-create` 收据形状                                          | Run 开了、worker 派出去了，然后每条账本记录都失败（`run` 为空）          | 桩答的是 `{result:{id}}`，真实是 `{result:{run:{id}}}`   | 桩按真实收据作答 + 断言每行 `run` 非空           |
+| #   | 缺陷                                     | 现场表现                                                                   | 为什么检查没抓到                                       | 修法                                                                          |
+| --- | ---------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| 1   | 生成脚本从不带 `--from`                  | 第一条派发就死：`selector_not_found`，而 selector 是 `new-child`           | 桩二进制对任何命令都给收据，不校验参数                 | 从 run-create 收据取 `coordinator_handle`，每条派发都带；取不到就拒绝发脚本   |
+| 2   | argv 校验把"运行时没启动"判成 `ACCEPTED` | 它稳定报 7 条 `ACCEPTED`，其中包含真实会失败的那条                         | 开发期运行时一直没启动，fail-open 恰好是常态           | 拆成 schema（默认）+ 实探（`--live`）；未求值即 `UNVERIFIED` 并让检查失败     |
+| 3   | `claude` 没有预信任预设                  | 每个 claude worker 停在首次启动的信任弹窗，dispatch 死在 `agent_readiness` | 桩不启动 agent，弹窗不存在                             | `preflightTrust: 'claude'`，只写 `~/.claude.json` 的 `hasTrustDialogAccepted` |
+| 4   | 桩自造 `run-create` 收据形状             | Run 开了、worker 派出去了，然后每条账本记录都失败（`run` 为空）            | 桩答的是 `{result:{id}}`，真实是 `{result:{run:{id}}}` | 桩按真实收据作答 + 断言每行 `run` 非空                                        |
 
 > **审计修正（2026-10-01，见 §4.7.10）**：本节第 2、4 行的"修法"当时**只有实现、没有守卫**。`orchestration-argv-contract-check.mjs` 与 `orchestration-generated-script-check.mjs` 既没有测试文件，也不在 `pnpm test` 或任何 CI workflow 里——把它们退回修复前的状态，测试套件全绿。表中"为什么检查没抓到"一列对这两条是成立的，但整节读起来像"修完即有回归保护"，那是错的。
 
@@ -456,12 +456,12 @@ P2/P3 的"已验证"全部是**桩验证**。P4 在真 Orca（`/Applications/Orc
 
 第一轮修完四个缺陷后，pilot 继续跑到 wave 1，暴露出的问题性质变了——**不再是"跑不起来"，而是"跑起来了但结论是假的"**。
 
-| #   | 缺陷                                                                   | 现场表现                                                                                                          | 修法                                                                             |
-| --- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| 5   | 空账本让合并门禁报 `OPEN`                                               | `verify --ledger <空文件>` 与 `--ledger <不存在>` 都打 `MERGE GATE: OPEN`、退出 0                                  | 空折叠成为带理由的 blocker；不存在的路径按名字拒绝；两条 CLI 用例（红→绿已证） |
-| 6   | worker 的验收命令比仓库自己的门松                                       | impl_a 交付 15 处 `no-useless-escape`；impl_b 把测试文件顶到 727 行（上限 600 且禁止豁免）——**两者验收命令都绿**     | 协调者代修 lint；测试拆文件 + 共享 fixture                                          |
-| 7   | 模板从不要求 worker 提交                                                | 审计以分支检出，settled dispatch 又收不到追问（`dispatch_inactive`），所以未提交的工作在审计眼里不存在               | 由协调者代记提交，作者归属与代做项写进 commit message                             |
-| 8   | 测试任务改了 runner                                                     | test_b 把 merge-gate 测试从 vitest 改写成 `node:test`：`node --test` 全过，项目真正用的 vitest 报 **"Tests no tests"** | 改动被拒；spec 里的 acceptance 命令本身要按项目 runner 写                          |
+| #   | 缺陷                              | 现场表现                                                                                                               | 修法                                                                           |
+| --- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 5   | 空账本让合并门禁报 `OPEN`         | `verify --ledger <空文件>` 与 `--ledger <不存在>` 都打 `MERGE GATE: OPEN`、退出 0                                      | 空折叠成为带理由的 blocker；不存在的路径按名字拒绝；两条 CLI 用例（红→绿已证） |
+| 6   | worker 的验收命令比仓库自己的门松 | impl_a 交付 15 处 `no-useless-escape`；impl_b 把测试文件顶到 727 行（上限 600 且禁止豁免）——**两者验收命令都绿**       | 协调者代修 lint；测试拆文件 + 共享 fixture                                     |
+| 7   | 模板从不要求 worker 提交          | 审计以分支检出，settled dispatch 又收不到追问（`dispatch_inactive`），所以未提交的工作在审计眼里不存在                 | 由协调者代记提交，作者归属与代做项写进 commit message                          |
+| 8   | 测试任务改了 runner               | test_b 把 merge-gate 测试从 vitest 改写成 `node:test`：`node --test` 全过，项目真正用的 vitest 报 **"Tests no tests"** | 改动被拒；spec 里的 acceptance 命令本身要按项目 runner 写                      |
 
 **第 8 条是这一轮最值得记住的**：一个测试文件可以在某个 runner 下全绿，同时在项目真正使用的 runner 下**一个用例都不跑**。它不会被"测试通过"发现，只会被"这个文件跑起来到底跑了几个用例"发现。
 
@@ -473,17 +473,17 @@ P2/P3 的"已验证"全部是**桩验证**。P4 在真 Orca（`/Applications/Orc
 
 第二轮留下的 test_b 是 `failed`，而 wave 2 的审计按依赖排在它后面。要重派它，先得回答"failed 到底意味着什么"——四条都在这里现形。
 
-| #   | 缺陷                                                                | 现场表现                                                                                              | 为什么值得单独记                                                                                 |
-| --- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| 9   | 运行时的 Task 状态是**进程级**的，不是**结论级**的                    | test_b 第 1 次的 agent 进程干净退出，运行时把 Task 记成 `completed`；被拒的是交付物，不是进程        | 依赖它的 audit_b 按运行时图就是"可调度"的——**被拒的交付物在运行时眼里是已完成的**              |
-| 10  | 账本 `fold` 是**逐字段后写覆盖**，一次重试会把两次 attempt 拼成一个不存在的状态 | `test_b` 在视图里同时是 `state=ready`（第 2 次）与 `outcome=failed`（第 1 次），`placement` 指向 `test_b2`，而它记录的唯一写集来自已被拒的 `test_b` worktree | 账本文件是 append-only 的，**丢/串的是视图**；更糟的是写集按并集累积，重叠矩阵与"建议合并顺序"因此建立在任何单次 attempt 都没产生过的写集上 |
-| 11  | `--retry-of` 只认**失败的 Task**，且不接受新的 `--spec`               | 运行时认为 test_b 成功了，于是重试路径本身用不了；就算它是失败的，重试也只会把同一条错 spec 再发一遍    | **spec 层面的缺陷无法靠重试修复**——而第二轮的缺陷 8 恰恰是 spec 层面的                            |
-| 12  | worker 卡在弹窗上时，编排视图与"正在思考"**不可区分**                | 代答弹窗的监听器到期退出后，worker 空等约 15 分钟；整段时间 `worker-show` 恒为 `state=ready, stage=input_accepted, lastFailure=null` | 存活信号存在但对这条路径失效（详见下文）；**只报"还在跑"的视图支撑不了"该不该继续等"**             |
-| 13  | `writeSet` 是**建议**的，但下游一律当它是**权威**的                    | impl_b 声明写集 2 个文件、实际改 5 个，越出 3 个（含 2 个测试文件）；`writeSet` 全仓只被用于"只读任务必须为空"与"算重叠矩阵"，**从不与实际改动比对** | 编译期算出的合并顺序与冲突归属来自**声明**；实现者越界时，那两件事都建立在不完整的文件集上         |
-| 14  | 提交钩子在提交**过程中**改文件，提交记录的是改之前的字节                | lint-staged 的 `oxfmt --write`：提交时 596 有效行、oxlint 绿；提交后工作树 656 行、`max-lines` 红   | "提交是绿的"不等于"提交进去的内容过了门"；门验的是被改写前的副本                                   |
-| 15  | 折叠视图的 JSON 带着 `findings`，**文本渲染把它丢了**                    | test_b 被协调者判为"跑成了但整批丢弃"，文本回放里只有 `completed succeeded`，看不出任何拒绝         | 证据在账本里，但**人读的那份视图里没有**；复盘的人看到的是"它过了"                                 |
-| 16  | 本地 `main` ref 可能**过期且被别的会话占用**，拿它当合并基线会验错东西     | 本地 `main` = `5441ce7c4`，检出在另一个会话的 worktree `orca-wt-ledger`；`origin/main` = `102deffa7`，**本项目推的 5 个提交一个都不在本地 main 上** | 第一次合并预演跑在过期基线上，三个分支"全部干净"——**这个结论什么也没证明** |
-| 17  | 门禁把任务的 **`placement.base`（从哪 fork）当成要合的分支**；而"落在哪个分支"账本里根本没有字段 | 真 run 上打印的 ORDER 是 `impl_a→pilot/p4-two-task-pilot`、`test_a→halfking/impl_a-2`、`impl_b→pilot/…`、`test_b→halfking/impl_b`——**`halfking/test_a` 永远不会被合** | 门会自信地打印一份错误的计划并照着执行；**这是"门读了它没读的东西"里最贵的一种** |
+| #   | 缺陷                                                                                             | 现场表现                                                                                                                                                              | 为什么值得单独记                                                                                                                            |
+| --- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 9   | 运行时的 Task 状态是**进程级**的，不是**结论级**的                                               | test_b 第 1 次的 agent 进程干净退出，运行时把 Task 记成 `completed`；被拒的是交付物，不是进程                                                                         | 依赖它的 audit_b 按运行时图就是"可调度"的——**被拒的交付物在运行时眼里是已完成的**                                                           |
+| 10  | 账本 `fold` 是**逐字段后写覆盖**，一次重试会把两次 attempt 拼成一个不存在的状态                  | `test_b` 在视图里同时是 `state=ready`（第 2 次）与 `outcome=failed`（第 1 次），`placement` 指向 `test_b2`，而它记录的唯一写集来自已被拒的 `test_b` worktree          | 账本文件是 append-only 的，**丢/串的是视图**；更糟的是写集按并集累积，重叠矩阵与"建议合并顺序"因此建立在任何单次 attempt 都没产生过的写集上 |
+| 11  | `--retry-of` 只认**失败的 Task**，且不接受新的 `--spec`                                          | 运行时认为 test_b 成功了，于是重试路径本身用不了；就算它是失败的，重试也只会把同一条错 spec 再发一遍                                                                  | **spec 层面的缺陷无法靠重试修复**——而第二轮的缺陷 8 恰恰是 spec 层面的                                                                      |
+| 12  | worker 卡在弹窗上时，编排视图与"正在思考"**不可区分**                                            | 代答弹窗的监听器到期退出后，worker 空等约 15 分钟；整段时间 `worker-show` 恒为 `state=ready, stage=input_accepted, lastFailure=null`                                  | 存活信号存在但对这条路径失效（详见下文）；**只报"还在跑"的视图支撑不了"该不该继续等"**                                                      |
+| 13  | `writeSet` 是**建议**的，但下游一律当它是**权威**的                                              | impl_b 声明写集 2 个文件、实际改 5 个，越出 3 个（含 2 个测试文件）；`writeSet` 全仓只被用于"只读任务必须为空"与"算重叠矩阵"，**从不与实际改动比对**                  | 编译期算出的合并顺序与冲突归属来自**声明**；实现者越界时，那两件事都建立在不完整的文件集上                                                  |
+| 14  | 提交钩子在提交**过程中**改文件，提交记录的是改之前的字节                                         | lint-staged 的 `oxfmt --write`：提交时 596 有效行、oxlint 绿；提交后工作树 656 行、`max-lines` 红                                                                     | "提交是绿的"不等于"提交进去的内容过了门"；门验的是被改写前的副本                                                                            |
+| 15  | 折叠视图的 JSON 带着 `findings`，**文本渲染把它丢了**                                            | test_b 被协调者判为"跑成了但整批丢弃"，文本回放里只有 `completed succeeded`，看不出任何拒绝                                                                           | 证据在账本里，但**人读的那份视图里没有**；复盘的人看到的是"它过了"                                                                          |
+| 16  | 本地 `main` ref 可能**过期且被别的会话占用**，拿它当合并基线会验错东西                           | 本地 `main` = `5441ce7c4`，检出在另一个会话的 worktree `orca-wt-ledger`；`origin/main` = `102deffa7`，**本项目推的 5 个提交一个都不在本地 main 上**                   | 第一次合并预演跑在过期基线上，三个分支"全部干净"——**这个结论什么也没证明**                                                                  |
+| 17  | 门禁把任务的 **`placement.base`（从哪 fork）当成要合的分支**；而"落在哪个分支"账本里根本没有字段 | 真 run 上打印的 ORDER 是 `impl_a→pilot/p4-two-task-pilot`、`test_a→halfking/impl_a-2`、`impl_b→pilot/…`、`test_b→halfking/impl_b`——**`halfking/test_a` 永远不会被合** | 门会自信地打印一份错误的计划并照着执行；**这是"门读了它没读的东西"里最贵的一种**                                                            |
 
 第 10 条的判据是那句老话：**门报的每个集合/每个状态，先问"它是怎么被构造出来的"**。`foldLedger` 按 `entry.task` 归并，然后**对每个字段独立做后写覆盖**（`config/scripts/orchestration-schedule-ledger.mjs:145-196`），`files` 更是**只并不清**。于是一次重试不会"让失败消失"，而是造出一个**两次 attempt 拼接出来的状态**——它比纯粹的旧状态和新状态都更坏，因为没有任何一次 attempt 真的处于这个状态：
 
@@ -504,11 +504,13 @@ P2/P3 的"已验证"全部是**桩验证**。P4 在真 Orca（`/Applications/Orc
 status: dispatched | state: ready | stage: input_accepted | lastFailure: null
 ```
 
-机制上这不是偶然。设计里确实有存活信号——`dispatch_contexts.last_heartbeat_at` 加上 `warnStaleDispatches`（`src/main/runtime/orchestration/coordinator-task-dispatch.ts:19-25`）——但它对这条路径不成立，原因有三层叠加：
+机制上这不是偶然。设计里确实有存活信号——`dispatch_contexts.last_heartbeat_at` 加上 `warnStaleDispatches`——但它对这条路径不成立，原因有三层叠加：
 
-1. 心跳由 worker **主动发消息**写入（`lifecycle-reconciliation.ts:171`），而 supervised 的 TUI worker（opencode / claude）不发心跳，所以 `last_heartbeat_at` 一直是 `null`。本次实测就是 `null`。
-2. `getStaleDispatches` 的判据是 `last_heartbeat_at IS NULL OR …`（`db/dispatch-context/dispatch-completion.ts:104-108`），**`null` 直接算过期**——一个健康但不发心跳的长任务，在这条规则下从第一分钟起就是"过期"的。
+1. 心跳由 worker **主动发消息**写入（`src/main/runtime/orchestration/workers/lifecycle/lifecycle-reconciliation.ts:175`），而 supervised 的 TUI worker（opencode / claude）不发心跳，所以 `last_heartbeat_at` 一直是 `null`。本次实测就是 `null`。
+2. `getStaleDispatches` 的判据是 `last_heartbeat_at IS NULL OR …`，**`null` 直接算过期**——一个健康但不发心跳的长任务，在这条规则下从第一分钟起就是"过期"的。
 3. 就算判据命中，`warnStaleDispatches` 也**只打日志、绝不自动失败**（注释写明：宁可漏报不可误杀）。
+
+以上三层是上游 `a1f7f976710`（Orchestration v3）删改前的形态：该提交删掉了 `warnStaleDispatches` 与 `getStaleDispatches`，现在 `last_heartbeat_at` 只剩写入方（`db/dispatch-context/dispatch-completion.ts:98-107` 的 `recordHeartbeat`），没有任何代码再读它判断过期——第 2、3 层不是"对这条路径不成立"，而是整体不存在了。
 
 三层叠起来的结果是：唯一还能用的信号是 `result.terminal.lastOutputAt`——它确实在 `worker-show` 的 JSON 里，但它是**终端字段，不是 dispatch 的存活字段**，没有任何 CLI 汇总它。
 
@@ -593,7 +595,7 @@ MERGE PLAN when placement.base means "landed on" (what the test fixtures emit):
 
 **修法的形状（已落地，见 §4.7.10；本段的取舍过程保留在此）**：`normalizeEntry` 加 `branch` 字段，`foldLedger` 透传，`branchOf` 改读它；**并且在 `branch` 缺失时必须 fail closed，而不是回落到 `placement.base`**——回落到今天这个字段，正是这个缺陷的成因。缺失时该报什么、写 `worker-done` 时谁负责填它，都是要先定下来的设计问题，不是顺手改一行。
 
-**另一条边界（实测，非推断）**：worker 终端的环境**不是**从派发里注入的。`buildAgentStartupPlan` 只在 `args.agentEnv` 存在时带上 `env`（`src/shared/tui-agent-startup.ts:95`），而 `agentEnv` 来自 `resolveTuiAgentLaunchEnv(agent, settings.agentDefaultEnv)`（`src/shared/agent-startup-plan-inputs.ts:60`）——**Orca 的应用设置**，不是账本派发。所以"用环境变量绕开一份坏的用户配置"在派发链上不成立：临时 `XDG_CONFIG_HOME` 能让命令行探测通过，worker 终端仍会读用户那份原配置。真正的出口是 Orca 设置里的 `agentDefaultEnv.opencode`，那是应用级设置、影响所有 opencode 终端。
+**另一条边界（实测，非推断）**：worker 终端的环境**不是**从派发里注入的。`buildAgentStartupPlan` 只在 `args.agentEnv` 存在时带上 `env`（`src/shared/agent-launch/startup/tui-agent-startup.ts:105`），而 `agentEnv` 来自 `resolveTuiAgentLaunchEnv(agent, settings)`（内部读 `settings.agentDefaultEnv`，`src/shared/agent-launch/choices/tui-agent-launch-defaults.ts:235,241`）——**Orca 的应用设置**，不是账本派发。所以"用环境变量绕开一份坏的用户配置"在派发链上不成立：临时 `XDG_CONFIG_HOME` 能让命令行探测通过，worker 终端仍会读用户那份原配置。真正的出口是 Orca 设置里的 `agentDefaultEnv.opencode`，那是应用级设置、影响所有 opencode 终端。
 
 #### 4.7.10 P4 第四轮：不采信上一轮"已修"，逐条做变异验证
 
@@ -601,12 +603,12 @@ MERGE PLAN when placement.base means "landed on" (what the test fixtures emit):
 
 **方法**：每条修法先写测试，再**故意把代码退回修复前的状态**，确认门真的会红。绿不算数，红才算数。
 
-| 缺陷 / 字段 | 上一轮的状态 | 变异结果 | 这一轮的补法 |
-| --- | --- | --- | --- |
-| 缺陷 17（`branchOf` 读错字段） | 已修，但夹具本身是错的 | 夹具改成 fork-from 语义后**红 9 例** | `branch` 字段 + fail closed + 2 条回归；变异退回 `placement.base` **红 3 例**；去掉 `unplaced` 计入 `ready` **红 1 例** |
-| 缺陷 2（argv UNVERIFIED fail-closed） | **无测试文件、无自证、CI 不跑** | `UNVERIFIED` 改回 `ACCEPTED`，32 例全绿 | 抽出 `argvCheckExitCode` / `classifyProbeResult` 为导出纯函数 + 新建 `orchestration-argv-contract-check.test.mjs`（11 例）；变异分类器 **红 2 例** |
-| 缺陷 4（桩收据形状） | 只有 `verify:` 脚本能抓，`pnpm test` 不跑 | 桩退回 `{result:{id}}`，测试套件**察觉不到** | 导出 `STUB` + 把执行体包进 `main()` + 新建 `orchestration-run-create-receipt-shape.test.mjs`（4 例，真实执行桩）；变异 **红 4 例** |
-| `runtimeTaskId` 回读 | 从未被断言 | 置 `null`，19 例全绿 | 在 `orchestration-schedule-ledger.test.mjs` 加 2 例（`runtimeTaskId` 与 `branch` 回读）；变异各 **红 1 例** |
+| 缺陷 / 字段                           | 上一轮的状态                              | 变异结果                                     | 这一轮的补法                                                                                                                                       |
+| ------------------------------------- | ----------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 缺陷 17（`branchOf` 读错字段）        | 已修，但夹具本身是错的                    | 夹具改成 fork-from 语义后**红 9 例**         | `branch` 字段 + fail closed + 2 条回归；变异退回 `placement.base` **红 3 例**；去掉 `unplaced` 计入 `ready` **红 1 例**                            |
+| 缺陷 2（argv UNVERIFIED fail-closed） | **无测试文件、无自证、CI 不跑**           | `UNVERIFIED` 改回 `ACCEPTED`，32 例全绿      | 抽出 `argvCheckExitCode` / `classifyProbeResult` 为导出纯函数 + 新建 `orchestration-argv-contract-check.test.mjs`（11 例）；变异分类器 **红 2 例** |
+| 缺陷 4（桩收据形状）                  | 只有 `verify:` 脚本能抓，`pnpm test` 不跑 | 桩退回 `{result:{id}}`，测试套件**察觉不到** | 导出 `STUB` + 把执行体包进 `main()` + 新建 `orchestration-run-create-receipt-shape.test.mjs`（4 例，真实执行桩）；变异 **红 4 例**                 |
+| `runtimeTaskId` 回读                  | 从未被断言                                | 置 `null`，19 例全绿                         | 在 `orchestration-schedule-ledger.test.mjs` 加 2 例（`runtimeTaskId` 与 `branch` 回读）；变异各 **红 1 例**                                        |
 
 **顺带修掉的一个真 bug**：argv 检查在 probe 数组为空时返回 **0**（fail-open）——正是缺陷 2 自己要消灭的形状，只是换了层。现在返回 1。
 
@@ -620,7 +622,7 @@ MERGE PLAN when placement.base means "landed on" (what the test fixtures emit):
 
 **一条顺带的工程约束**：`orchestration-merge-gate.test.mjs` 曾经 604 有效行，顶破 `.oxlintrc.json` 对 `**/*.mjs` 的 `max-lines: 600`（与缺陷 14 同一堵墙）。分支解析那 4 例拆到新文件 `orchestration-merge-gate-branch.test.mjs`，原文件回到 562 行。**每加一批测试都要先问它会不会把某个文件顶破上限**，因为上限破了之后最省事的动作是豁免，而豁免会把门变成装饰。
 
-**当前门禁**：`config/scripts/orchestration-*.test.mjs` 共 10 个文件 / 153 例全绿；`oxlint config/scripts/ src/main/agent-trust-presets.ts` 无输出；`verify:orchestration-generated-script` PASS；`verify:orchestration-argv-contract` schema 7/7（probe 需 `--live`，未跑）。
+**当前门禁**：`config/scripts/orchestration-*.test.mjs` 共 10 个文件 / 143 例全绿；`oxlint config/scripts/ src/main/agent-trust-presets.ts` 无输出；`verify:orchestration-generated-script` PASS；`verify:orchestration-argv-contract` schema 7/7（probe 需 `--live`，未跑）。
 
 **这一轮差点重复它自己刚发现的错误。** 上面每个测试文件都验证过"退回原状会红"，但**没人问过"它会不会真被跑"**。自查结果是：会——但我第一次自查时用的命令是错的。
 
@@ -629,25 +631,25 @@ npx vitest run config/scripts/orchestration-*.test.mjs          # 我先报的�
 → 走默认配置，不带那三个 setupFiles，不是 pnpm test 会走的路径
 ```
 
-**接线链（逐段核实）**：`config/vitest.config.ts` 的 `include` 含 `config/scripts/**/*.test.mjs` → `unit-tests.yml:49` 跑**全套**（只有 `--exclude` 列表，其中 `config/scripts` 出现 **0** 次）并按 8 个 shard 切分 → 由 `pr.yml:610` 触发。用真实 config 重跑 `npx vitest run --config config/vitest.config.ts config/scripts/orchestration-`，10 文件 / 153 例通过。
+**接线链（逐段核实）**：`config/vitest.config.ts` 的 `include` 含 `config/scripts/**/*.test.mjs` → `unit-tests.yml:148` 跑**全量清单**（排除项在 config 侧 `config/vitest.config.ts:143`，其中 `config/scripts` 出现 **0** 次），并按 `unit-plan.yml` 的 shard 计划切分（默认 **24** 个 shard）→ 由 `pr.yml:697` 触发。用真实 config 重跑 `npx vitest run --config config/vitest.config.ts config/scripts/orchestration-`，10 文件 / 143 例通过。
 
 **但仍有一类门没有接线，必须点名列出来**：
 
-| 门 | 在 `pnpm test` | 在 CI | 备注 |
-| --- | --- | --- | --- |
-| `orchestration-*.test.mjs`（本轮 4 个文件） | 是 | 是（8 shard 之一） | 已核实 |
-| `verify:orchestration-generated-script` | 否 | **否**（`.github/` 中 0 次命中） | 纯手工；其核心逻辑已被 `orchestration-run-create-receipt-shape.test.mjs` 覆盖，但**脚本自身的 argv/退出码行为**仍只靠手跑 |
-| `verify:orchestration-argv-contract` | 否 | **否** | 同上；且 `--live` 探针**从未跑过**（它会创建真实 Task） |
-| `verify:orchestration-ledger-concurrency` | 否 | **否** | 压测，耗时大概是被排除在 CI 之外的原因 |
+| 门                                          | 在 `pnpm test` | 在 CI                            | 备注                                                                                                                      |
+| ------------------------------------------- | -------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `orchestration-*.test.mjs`（本轮 4 个文件） | 是             | 是（24 shard 之一）              | 已核实                                                                                                                    |
+| `verify:orchestration-generated-script`     | 否             | **否**（`.github/` 中 0 次命中） | 纯手工；其核心逻辑已被 `orchestration-run-create-receipt-shape.test.mjs` 覆盖，但**脚本自身的 argv/退出码行为**仍只靠手跑 |
+| `verify:orchestration-argv-contract`        | 否             | **否**                           | 同上；且 `--live` 探针**从未跑过**（它会创建真实 Task）                                                                   |
+| `verify:orchestration-ledger-concurrency`   | 否             | **否**                           | 压测，耗时大概是被排除在 CI 之外的原因                                                                                    |
 
 **判据**：「有测试」与「测试守住」之间还隔着「测试被执行」这一段，而这一段**完全静默**——接线没做时，本地绿、CI 绿、review 绿，只是从来没有任何一次提交会因它失败。**加守卫而不接线，是最常见的腐化方式，且不会留下任何痕迹。** 上表应当被视为待办：要么接进 CI，要么明确承认它们是手工门——两者都行，唯独不能默认它已经被覆盖。
 
 **这一轮先搞错了一件事，纠正后才发现真正的洞。** 上一轮我写"全仓没有任何自动 `worker-done` 写入方"，依据是编译器 / 桩 / 四个驱动脚本各 0 次命中。这个结论**是错的**——写入方有两个，而且一直都在：
 
-| 写入方 | 入口 | 契约校验 | 能带 `branch` 吗 |
-| --- | --- | --- | --- |
-| `orchestration-schedule-ledger.mjs record` | `--entry/--stdin/--receipts` | 无 | **能**（通用 JSON 透传） |
-| `orchestration-merge-gate.mjs record-done` | 逐字段 flag | 有（`buildDoneEntry` 校验裁决/报告/回归） | **不能**——修之前 |
+| 写入方                                     | 入口                         | 契约校验                                  | 能带 `branch` 吗         |
+| ------------------------------------------ | ---------------------------- | ----------------------------------------- | ------------------------ |
+| `orchestration-schedule-ledger.mjs record` | `--entry/--stdin/--receipts` | 无                                        | **能**（通用 JSON 透传） |
+| `orchestration-merge-gate.mjs record-done` | 逐字段 flag                  | 有（`buildDoneEntry` 校验裁决/报告/回归） | **不能**——修之前         |
 
 错在哪：我的 grep 只搜了"谁自动调用它"，没有搜"谁**提供**写入能力"。前者为 0 不代表写入方不存在，只代表**没接进派发流**。**一个 0 至少要问两次它到底在数什么。**
 
@@ -677,9 +679,9 @@ ORDER
 
 **剩下的问题已做过只读勘查，答案是确定的（`.p4-evidence/36-where-the-branch-is-available.md`）**，它比"需要人来定"具体得多：
 
-1. **派发时不知道落地分支，而且这是对的。** `runtime-local-worktree-create-candidate.ts:87-104` 在一个**避让循环**里算分支名——名字取决于仓库里什么已被占用。本 run 自己的收据就是证据：worktree 叫 `pilot-impl-a-2`、分支是 `refs/heads/pilot-impl-a-2`，那个 `-2` 因为 `pilot-impl-a` 已存在。所以"派发时把 branch 记下来"**不成立**。
-2. **创建完的那一刻，运行时就知道。** `createWorkerWorktree` 返回完整的 worktree 记录（`worker-worktree-creation.ts:134-138`），其中带 `branch`——实测 `worktree.branch = refs/heads/pilot-impl-a-2`。
-3. **编排层把它扔了。** `worker-start-agent-placement.ts:35` 是 `type PlacedWorktree = { id: string; repoId: string }`：把上面那条完整记录**裁成两个字段**，`branch` 不在其中。**门禁唯一需要的字段，恰好在它免费可得的那一点被丢掉。** 这与缺陷 17 是同一形状，只是高一层。
+1. **派发时不知道落地分支，而且这是对的。** `runtime-local-worktree-create-candidate.ts:142-273` 在一个**避让循环**里算分支名——名字取决于仓库里什么已被占用。本 run 自己的收据就是证据：worktree 叫 `pilot-impl-a-2`、分支是 `refs/heads/pilot-impl-a-2`，那个 `-2` 因为 `pilot-impl-a` 已存在。所以"派发时把 branch 记下来"**不成立**。
+2. **创建完的那一刻，运行时就知道。** `createWorkerWorktree` 返回完整的 worktree 记录（`worker-worktree-creation.ts:142-147`），其中带 `branch`——实测 `worktree.branch = refs/heads/pilot-impl-a-2`。
+3. **编排层把它扔了。** `worker-start-agent-placement.ts:32` 是 `type PlacedWorktree = { id: string; repoId: string }`：把上面那条完整记录**裁成两个字段**，`branch` 不在其中。**门禁唯一需要的字段，恰好在它免费可得的那一点被丢掉。** 这与缺陷 17 是同一形状，只是高一层。
 4. **账本的 `placement.worktree` 也不能用来反查。** 它看着像标识符其实不是：impl_a / impl_b 两行记的是 CLI 选择器字面量 `new-child`（实际目录叫 `impl_a-2`），test_a / test_b / test_b2 才是真目录名。**同一个字段在不同行是两种东西**——和 `placement.base` 一模一样，靠它反查会静默失败。
 
 **所以问题不是"谁来记"，而是"记哪个字段"**：落地分支的**权威来源**是 worktree 记录（`createWorkerWorktree` 的返回值），这一点不变。
@@ -688,19 +690,19 @@ ORDER
 
 上一版结论说"必须拓宽 `PlacedWorktree` 并改 worker-start 收据形状"——**这一步被本轮勘查推翻**。运行时内部确实在 `createWorkerWorktree` 就知道 branch、也确实在 `PlacedWorktree` 处裁掉了它，但**协调者不需要运行时亲手递过来**：worker-start 收据里已经带了一个可解析的锚点，而解析它用的是**既有公开 RPC**：
 
-1. `worker-worktree-creation.ts:75-79` 在建 worktree 时把 `{kind:'worktree', id: created.worktree.id}` 推进 `effects`；
+1. `worker-worktree-creation.ts`（现位于 `src/main/runtime/rpc/methods/orchestration/worker/start/placement/`）在建 worktree 时把 `{kind:'worktree', id: created.worktree.id}` 推进 `effects`；
 2. 该 `effects` 随 worker-start 收据返回（`deliverAndSettleWorkerStartReadiness` 的两个 return 都带 `effects`），协调者 CLI 看得见；
-3. `worktree.show`（`worktree.ts:51-56`）用**裸 selector 即可按 `worktree.id` 解析**（`orca-runtime-resolve-worktree-selector.ts` 的裸分支 `worktree.id === selector`），返回**含 `branch` 的完整记录**。
+3. `worktree.show` 用**裸 selector 即可按 `worktree.id` 解析**（裸分支 `worktree.id === selector`，现位于 `src/main/runtime/workspaces/workspace-selectors.ts`），返回**含 `branch` 的完整记录**。
 
 于是 settle 侧可纯靠只读把 branch 落到账本：worker-start 收据 → `effects[kind=worktree].id` → `orca worktree show <id>` → `branch`（剥 `refs/heads/` 变短名）→ `record-done --branch`（写入端 `c3bc8f173` 已就位）。**全程零运行时源码改动、零新 RPC、零 schema/契约变更**，守住"不改上游运行时"边界。
 
-**实现（已接线，非孤岛）**——`config/scripts/orchestration-landing-branch.mjs`（77 有效行）：
+**实现（已接线，非孤岛）**——`config/scripts/orchestration-landing-branch.mjs`（76 有效行）：
 
-| 出口 | 用途 |
-| ---- | ---- |
-| `landingBranchFromReceipt(receipt, showWorktree?)` | 库出口，纯函数 + 注入式 IO，可单测 |
-| `node orchestration-landing-branch.mjs <receipt.json>` | **CLI 出口**，打印分支或**非零退出且 stdout 为空**（settle 可 shell 调用） |
-| `.p4-evidence/p4-finish.mjs landings` | **真实调用点**：从捕获的收据证明每条落地分支；`preflight` 的分支存在性检查已由它驱动 |
+| 出口                                                   | 用途                                                                                 |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `landingBranchFromReceipt(receipt, showWorktree?)`     | 库出口，纯函数 + 注入式 IO，可单测                                                   |
+| `node orchestration-landing-branch.mjs <receipt.json>` | **CLI 出口**，打印分支或**非零退出且 stdout 为空**（settle 可 shell 调用）           |
+| `.p4-evidence/p4-finish.mjs landings`                  | **真实调用点**：从捕获的收据证明每条落地分支；`preflight` 的分支存在性检查已由它驱动 |
 
 原先 `p4-finish.mjs` 里的 `preflight` 用**硬编码** `['halfking/impl_a-2','halfking/impl_b']` 验分支存在——现已替换为逐任务从**它自己的** worker-start 收据解析。**少一次手工维护，且不再依赖任何一份手记的分支名。**
 
@@ -740,17 +742,17 @@ orca orchestration worker-release --dispatch <id> --json
 
 ## 附录 B：证据索引
 
-| 结论                                        | 文件                                                                            |
-| ------------------------------------------- | ------------------------------------------------------------------------------- |
-| Task 状态机                                 | `src/main/runtime/orchestration/db/lifecycle-transition.ts:67,81`               |
-| Dispatch 状态机与 `start_options`/`effects` | `src/main/runtime/orchestration/db/schema/create-core-tables-sql.ts:144-162`    |
-| stale-base 阈值 20 与 `allow-stale-base`    | `src/main/runtime/orchestration/coordinator-stale-base-flag.ts:4,6`             |
-| stale-base 拒绝派发路径                     | `src/main/runtime/orchestration/coordinator-task-dispatch.ts:82-91`             |
-| worktree 创建                               | `src/main/runtime/rpc/methods/orchestration/worker/worker-worktree-creation.ts` |
-| 模型/effort 生效值                          | `.../worker/worker-launch-preferences.ts`                                       |
-| 依赖解析                                    | `.../worker/task-deps-argument.ts`                                              |
-| 门禁                                        | `src/main/runtime/rpc/methods/orchestration/gates/gates.ts`                     |
-| 存活投影                                    | `.../worker/worker-list-projection.ts`                                          |
-| 无 merge/audit 原语                         | `orca agent-context --json` 全量 237 命令扫描                                   |
-| 模型档位限制                                | `orca skills get orchestration --reference references/coordinator-loop.md`      |
-| 放置与 worktree 语义                        | `orca skills get orchestration --reference references/placement-and-remote.md`  |
+| 结论                                        | 文件                                                                                            |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Task 状态机                                 | `src/main/runtime/orchestration/db/lifecycle-transition.ts:68,81`                               |
+| Dispatch 状态机与 `start_options`/`effects` | `src/main/runtime/orchestration/db/schema/create-core-tables-sql.ts:144-162`                    |
+| stale-base 阈值 20 与 `allow-stale-base`    | `src/main/runtime/orchestration/coordinator/dispatch/coordinator-stale-base-flag.ts:2,5,6`      |
+| stale-base 拒绝派发路径                     | `src/main/runtime/orchestration/coordinator/dispatch/coordinator-task-dispatch.ts:77-85`        |
+| worktree 创建                               | `src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation.ts` |
+| 模型/effort 生效值                          | `.../worker/start/launch/worker-launch-preferences.ts`                                          |
+| 依赖解析                                    | `.../worker/start/admission/task-deps-argument.ts`                                              |
+| 门禁                                        | `src/main/runtime/rpc/methods/orchestration/gates/gates.ts`                                     |
+| 存活投影                                    | `.../worker/fleet/worker-list-projection.ts`                                                    |
+| 无 merge/audit 原语                         | `orca agent-context --json` 全量 419 命令扫描                                                   |
+| 模型档位限制                                | `orca skills get orchestration --reference references/coordinator-loop.md`                      |
+| 放置与 worktree 语义                        | `orca skills get orchestration --reference references/placement-and-remote.md`                  |
