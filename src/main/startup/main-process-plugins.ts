@@ -67,6 +67,11 @@ export async function initializeMainProcessPlugins(runtime: OrcaRuntimeService):
     getPluginKillListEntry: (pluginKey) => state.pluginKillListService?.find(pluginKey) ?? null,
     hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged)
   })
+  // The runtime satisfies PluginRuntimeDelegate structurally (worktree context,
+  // terminal list/send, notification dispatch), so worker host-calls work in
+  // headless serve too — registerPluginHandlers (window-only) previously left
+  // the delegate null there.
+  state.pluginService.setRuntimeDelegate(runtime)
   const bundledPluginBootstrap = new PluginBundledBootstrapCoordinator({
     root: resolveBundledPluginRoot({
       isPackaged: app.isPackaged,
