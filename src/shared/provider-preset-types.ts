@@ -68,25 +68,27 @@ export type ProviderPresetDefinition = {
 /**
  * 两个 preset 共用的 model 目录。
  *
- * 每一项都对照两个网关的实时 `/v1/models` 核对过（2026-09-28）：
- * kxpms 返回 601 个 model，local 返回 668 个，下表 10 项在两边都存在。
- * 上游的 minimax 线是 `minimax-m2.7-highspeed` 之类的命名，不存在
- * `minimax-m2.7-quickspeed` —— 早先的清单里那一项是从别处抄来的，
- * 在两边都 404，会让 opencode 列出一个点进去就报错的 model。
+ * 每一项都对照两个网关的实时 `/v1/models` 核对过（2026-11-30）：
+ * kxpms 当前返回 11 个 model，下表即该清单（当日早些时候出现过的
+ * deepseek-v4-1-flash-1017 / sensenova-6.8-flash-lite 已再度下线，不收录）。
+ * 上一版目录（glm-5.1/5.2、gpt-5.4/5.5、mimo-v2.5* 等）已从网关下线，
+ * 挑选它们会在调用时 404/429。
  * 新增条目前请先跑 `src/shared/provider-preset-model-catalog.live.test.ts`
  * （默认 skip，用 ORCA_LIVE_GATEWAY_TESTS=1 显式开启）复核。
+ * 注意：网关在并发探测下会对部分请求抖出 429/503/400，顺序重试通常即过。
  */
 const KAIXUAN_MODEL_IDS: readonly string[] = [
-  'claude-opus-4-8',
-  'claude-sonnet-4-6',
-  'glm-5.1',
-  'glm-5.2',
-  'gpt-5.4',
-  'gpt-5.5',
-  'mimo-v2.5',
-  'mimo-v2.5-pro',
-  'minimax-m2.7',
-  'minimax-m3'
+  'claude-fable-5-2',
+  'claude-haiku-5-5',
+  'claude-opus-5-5',
+  'claude-sonnet-5-5',
+  'deepseek-v4.1-flash',
+  'glm-5.3',
+  'glm-5.3-flash',
+  'gpt-6.1-sol',
+  'gpt-6.1-terra',
+  'minimax-m3',
+  'minimax-m3.1-flash'
 ]
 
 /** 两个 kaixuan preset 都在这里 hard-code，作为 SSOT。 */
