@@ -23,7 +23,10 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { getSystemCodexHomePath } from './configuration/homes/codex-home-paths'
-import { getTomlSections, type TomlSection } from './configuration/toml/config-toml-runtime-owned-sections'
+import {
+  getTomlSections,
+  type TomlSection
+} from './configuration/toml/config-toml-runtime-owned-sections'
 import { joinPreservingTrailingNewline } from './configuration/toml/config-toml-line-scan'
 import type { KaixuanPresetId, ProviderPresetDefinition } from '../../shared/provider-preset-types'
 import { KAIXUAN_PRESETS } from '../../shared/provider-preset-types'

@@ -9209,7 +9209,17 @@
           "4d274a02f0": "OpenCode Go session cookie",
           "4d41177f74": "MiniMax session cookie",
           "7e9977b560": "Add account",
-          "109431f707": "OpenCode Go workspace id"
+          "109431f707": "OpenCode Go workspace id",
+          "kaixuanAllAgentsNativeOnly": "Agent is native-only; Orca does not know how to switch it to this provider.",
+          "kaixuanAllAgentsTitle": "All agents ({{count}})",
+          "kaixuanAllAgentsDescription": "Apply the selected provider to any of the {{count}} supported TUI agents via env-var injection. Structured agents (codex / claude / opencode) still go through their per-agent cards above; native-only agents (gemini / kiro / droid / rovo / antigravity / mistral-vibe) are listed but marked not supported.",
+          "kaixuanAllAgentsProviderLabel": "Apply which provider",
+          "kaixuanAllAgentsApplyAll": "Apply to all supported agents",
+          "kaixuanAllAgentsClearAll": "Clear all",
+          "kaixuanAllAgentsNativeOnlyBadge": "native only",
+          "kaixuanAllAgentsNoEnv": "No env vars set for this agent.",
+          "kaixuanAllAgentsApply": "Apply",
+          "kaixuanAllAgentsFootnote": "Native-only agents ship their own provider with no OpenAI shim. Orca does not yet know how to switch them; the row is rendered so the gap is visible. Adding a row needs (1) a confirmed env-var mapping in AGENT_PROVIDER_ENV, (2) a live smoke that proves the env reaches the subprocess, and (3) a test that fails if the env-var name silently changes."
         },
         "AdvancedPane": {
           "40b29e0bf3": "Restart",
