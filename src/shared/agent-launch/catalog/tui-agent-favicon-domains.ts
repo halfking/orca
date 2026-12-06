@@ -10,6 +10,7 @@ export const TUI_AGENT_FAVICON_DOMAINS: Partial<Record<TuiAgent, string>> = {
   qoder: 'qoder.com',
   'qoder-cn': 'qoder.cn',
   zcode: 'zcode.z.ai',
+  'minimax-code': 'www.minimax.io',
   'prime-agent': 'primeintellect.ai',
   antigravity: 'antigravity.google',
   goose: 'goose-docs.ai',

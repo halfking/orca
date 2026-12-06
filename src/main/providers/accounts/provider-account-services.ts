@@ -171,6 +171,18 @@ export function createProviderAccountServices(
   )
   rateLimits.setMiniMaxConfigResolver(async () => {
     const settings = store.getSettings()
+    const active = await (
+      await import('../../minimax/minimax-usage-accounts')
+    ).readActiveMiniMaxUsageConfig()
+    if (active) {
+      return {
+        sessionCookie: active.apiKey ? '' : active.sessionCookie,
+        groupId: active.groupId,
+        models: active.usageModels,
+        endpoint: active.endpoint,
+        apiKey: active.apiKey
+      }
+    }
     const { readMiniMaxApiKey } = await import('../../minimax/minimax-api-key-store')
     const apiKey = (await readMiniMaxApiKey()) ?? ''
     const sessionCookie = apiKey
@@ -186,6 +198,12 @@ export function createProviderAccountServices(
     }
   })
   rateLimits.setZcodePlanConfigResolver(async () => {
+    const active = await (
+      await import('../../zcode/zcode-plan-usage-accounts')
+    ).readActiveZcodePlanUsageConfig()
+    if (active) {
+      return active
+    }
     const { readZcodePlanApiKey } = await import('../../zcode/zcode-plan-api-key-store')
     return {
       site: store.getSettings().zcodePlanSite ?? 'zai',

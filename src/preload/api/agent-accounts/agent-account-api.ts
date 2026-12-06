@@ -13,6 +13,10 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ZcodePlanCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { MiniMaxCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
+import type {
+  MiniMaxAccountCommand,
+  ZcodePlanAccountCommand
+} from '../../../shared/agent-accounts/usage-credentials/usage-provider-accounts'
 
 export type CodexAccountsApi = {
   list: () => Promise<CodexRateLimitAccountsState>
@@ -105,6 +109,7 @@ export type MinimaxCredentialsApi = {
   clearCookie: () => Promise<MiniMaxCredentialsStatus>
   saveApiKey: (key: string) => Promise<MiniMaxCredentialsStatus>
   clearApiKey: () => Promise<MiniMaxCredentialsStatus>
+  accountCommand: (command: MiniMaxAccountCommand) => Promise<MiniMaxCredentialsStatus>
 }
 
 export type ZcodePlanCredentialsApi = {
@@ -112,6 +117,7 @@ export type ZcodePlanCredentialsApi = {
   getStatus: () => Promise<ZcodePlanCredentialsStatus>
   saveApiKey: (key: string) => Promise<ZcodePlanCredentialsStatus>
   clearApiKey: () => Promise<ZcodePlanCredentialsStatus>
+  accountCommand: (command: ZcodePlanAccountCommand) => Promise<ZcodePlanCredentialsStatus>
 }
 
 export type CodexConfigSyncApi = {

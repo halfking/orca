@@ -12,5 +12,7 @@ export const minimaxCredentialsApi = {
   saveApiKey: (key: string): Promise<MiniMaxCredentialsStatus> =>
     ipcRenderer.invoke('minimaxCredentials:saveApiKey', key),
   clearApiKey: (): Promise<MiniMaxCredentialsStatus> =>
-    ipcRenderer.invoke('minimaxCredentials:clearApiKey')
+    ipcRenderer.invoke('minimaxCredentials:clearApiKey'),
+  accountCommand: (command): Promise<MiniMaxCredentialsStatus> =>
+    ipcRenderer.invoke('minimaxCredentials:accountCommand', command)
 } satisfies PreloadApi['minimaxCredentials']

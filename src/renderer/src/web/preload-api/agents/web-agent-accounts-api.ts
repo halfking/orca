@@ -26,7 +26,8 @@ export function createMiniMaxCredentialsApi(): NonNullable<
     saveCookie: () => Promise.reject(unsupportedError),
     clearCookie: () => Promise.resolve(notConfigured),
     saveApiKey: () => Promise.reject(unsupportedError),
-    clearApiKey: () => Promise.resolve(notConfigured)
+    clearApiKey: () => Promise.resolve(notConfigured),
+    accountCommand: () => Promise.reject(unsupportedError)
   }
 }
 
@@ -46,7 +47,8 @@ export function createZcodePlanCredentialsApi(): PreloadApi['zcodePlanCredential
   return {
     getStatus: () => Promise.resolve(status),
     saveApiKey: unsupported,
-    clearApiKey: unsupported
+    clearApiKey: unsupported,
+    accountCommand: unsupported
   }
 }
 

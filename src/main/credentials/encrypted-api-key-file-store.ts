@@ -26,12 +26,15 @@ export function createEncryptedApiKeyFileStore({
   fileName,
   envelopePrefix,
   providerLabel,
-  logScope
+  logScope,
+  directory
 }: {
   fileName: string
   envelopePrefix: string
   providerLabel: string
   logScope: string
+  /** Defaults to ~/.orca. Extra provider accounts pass their own private directory. */
+  directory?: string
 }): EncryptedApiKeyFileStore {
   let cachedApiKey: string | null = null
   let warnedStatusHardenFailure = false
@@ -41,12 +44,12 @@ export function createEncryptedApiKeyFileStore({
     payload: Buffer
   }
 
-  function getOrcaDir(): string {
-    return join(homedir(), '.orca')
-  }
-
   function getApiKeyPath(): string {
-    return join(getOrcaDir(), fileName)
+    // A file name from an account id must not escape the credential directory.
+    if (fileName.includes('/') || fileName.includes('\\') || fileName.includes('..')) {
+      throw new Error(`${providerLabel} API key path is not valid`)
+    }
+    return join(directory ?? join(homedir(), '.orca'), fileName)
   }
 
   function encodeApiKeyEnvelope(kind: ApiKeyEnvelope['kind'], payload: Buffer): string {

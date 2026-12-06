@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { ExternalLink, Loader2, Lock, LockOpen, RefreshCw, ShieldCheck } from 'lucide-react'
+import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -11,23 +11,21 @@ import {
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../../store/index'
 import { useNow } from '../../../../lib/window-activity/use-now'
-import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
-import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { collectZcodeUsageWindows, ZcodeUsageWindowView } from './zcode-plan-usage-windows'
 import { useZcodePlanCredentials } from './use-zcode-plan-credentials'
+import { UsageProviderAccountSwitcher } from './usage-provider-account-switcher'
 import { ZcodeCliSetupSection } from '../../agents/launch/ZcodeCliSetupSection'
-import { UnsealedCredentialNotice } from '../../../provider-accounts/UnsealedCredentialNotice'
 import {
   usageCredentialAccessNotice,
   usageCredentialSealedElsewhere,
   usageCredentialUnreadableNotice,
-  zcodePlanKeyDescription,
   type UsageCredentialHost
 } from './usage-credential-host'
+import { ZcodePlanApiKeyField } from './zcode-plan-api-key-field'
 import type { UsageHostSettingsModel } from './use-usage-host-settings'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
@@ -66,30 +64,71 @@ export function ZcodePlanAccountsSection({
   const hostLabel = host.label
   // This computer’s usage poll cannot describe another host’s plan.
   const zcodeUsage = hostLabel === null ? storeZcodeUsage : null
-  const { status, access, apiKeyDraft, setApiKeyDraft, credentialBusy, saveApiKey, clearApiKey } =
-    useZcodePlanCredentials(zcodeUsage?.updatedAt, host.owner)
+  const {
+    status,
+    access,
+    apiKeyDraft,
+    setApiKeyDraft,
+    credentialBusy,
+    saveApiKey,
+    clearApiKey,
+    accounts,
+    accountsStored,
+    viewedAccount,
+    setViewedAccountId,
+    addAccount,
+    renameAccount,
+    removeAccount,
+    selectAccount,
+    updateAccount
+  } = useZcodePlanCredentials(zcodeUsage?.updatedAt, host.owner)
   const [refreshing, setRefreshing] = useState(false)
   const now = useNow(60_000)
 
   const webClient = isWebClientLocation()
   const credentialEditable = !webClient && access === 'ready'
   const accessNotice = usageCredentialAccessNotice(host, access, t)
-  const site =
-    usageSettings.settings?.zcodePlanSite ?? (!webClient && hostLabel === null ? 'zai' : undefined)
+  const apiKeyConfigured = status?.apiKeyConfigured === true
+  const settingsSite = usageSettings.settings?.zcodePlanSite
+  const site = accountsStored
+    ? (viewedAccount?.site ?? settingsSite)
+    : (settingsSite ?? (!webClient && hostLabel === null ? 'zai' : undefined))
+  const formKeyConfigured = viewedAccount ? viewedAccount.apiKeyConfigured : apiKeyConfigured
+  const formKeyProtection = viewedAccount
+    ? viewedAccount.apiKeyProtection
+    : (status?.apiKeyProtection ?? null)
+  const formKeyUnreadable = viewedAccount
+    ? viewedAccount.apiKeyUnreadable
+    : status?.apiKeyUnreadable
   const siteEditable = credentialEditable && usageSettings.settings !== null
-  const unreadableNotice = usageCredentialUnreadableNotice(host, status?.apiKeyUnreadable, t)
-  const keyEditable =
-    credentialEditable && !usageCredentialSealedElsewhere(host, status?.apiKeyUnreadable)
+  const unreadableNotice = usageCredentialUnreadableNotice(host, formKeyUnreadable, t)
+  const keyEditable = credentialEditable && !usageCredentialSealedElsewhere(host, formKeyUnreadable)
   const detailsUnavailable = webClient || status?.detailsUnavailable === true
   const consoleUrl = site ? ZCODE_PLAN_SITE_CONSOLE_URLS[site] : undefined
-  const apiKeyConfigured = status?.apiKeyConfigured === true
 
+  useEffect(() => {
+    const active = accounts.find((account) => account.active)
+    const settings = usageSettings.settings
+    if (
+      !accountsStored ||
+      !active?.site ||
+      settings === null ||
+      settings.zcodePlanSite === active.site
+    ) {
+      return
+    }
+    void usageSettings.update({ zcodePlanSite: active.site })
+  }, [accounts, accountsStored, usageSettings])
   const handleSiteChange = (value: string): void => {
     if (!siteEditable || (value !== 'zai' && value !== 'bigmodel') || value === site) {
       return
     }
-    // The host refreshes after this setting changes; avoid a duplicate request.
-    void usageSettings.update({ zcodePlanSite: value })
+    const nextSite = value === 'bigmodel' ? 'bigmodel' : 'zai'
+    if (!accountsStored || !viewedAccount) {
+      void usageSettings.update({ zcodePlanSite: nextSite })
+      return
+    }
+    void updateAccount(viewedAccount.id, nextSite)
   }
 
   const handleRefreshUsage = async (): Promise<void> => {
@@ -234,6 +273,43 @@ export function ZcodePlanAccountsSection({
           ) : null}
         </div>
 
+        {accounts.length > 0 ? (
+          <UsageProviderAccountSwitcher
+            accounts={accounts.map((account) => ({
+              id: account.id,
+              label: account.label,
+              active: account.active,
+              configured: account.apiKeyConfigured
+            }))}
+            accountsStored={accountsStored}
+            viewedId={viewedAccount?.id ?? null}
+            busy={credentialBusy}
+            editable={credentialEditable}
+            profileLabel={t(
+              'auto.components.settings.ZcodePlanAccountsSection.siteTitle',
+              'Plan site'
+            )}
+            defaultProfile={site === 'bigmodel' ? 'bigmodel' : 'zai'}
+            profileOptions={[
+              { value: 'zai', label: siteLabel('zai', t) },
+              { value: 'bigmodel', label: siteLabel('bigmodel', t) }
+            ]}
+            onView={setViewedAccountId}
+            onAdd={(input) =>
+              addAccount({
+                command: 'add',
+                label: input.label,
+                site: input.profile === 'bigmodel' ? 'bigmodel' : 'zai',
+                legacyLabel: input.legacyLabel,
+                legacySite: settingsSite === 'bigmodel' ? 'bigmodel' : 'zai'
+              })
+            }
+            onRename={renameAccount}
+            onRemove={removeAccount}
+            onSelect={selectAccount}
+          />
+        ) : null}
+
         {webClient ? (
           <p className="text-xs text-muted-foreground">
             {t(
@@ -278,85 +354,25 @@ export function ZcodePlanAccountsSection({
           </Select>
         </SearchableSetting>
 
-        <SearchableSetting
-          title={t('auto.components.settings.ZcodePlanAccountsSection.keyTitle', 'API key')}
-          description={zcodePlanKeyDescription(host, t)}
-          keywords={SEARCH_KEYWORDS}
-          className="space-y-2 py-3"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Label htmlFor="zcode-plan-api-key">
-                {t('auto.components.settings.ZcodePlanAccountsSection.keyTitle', 'API key')}
-              </Label>
-              {!detailsUnavailable ? (
-                <Badge variant={apiKeyConfigured ? 'secondary' : 'outline'}>
-                  {apiKeyConfigured ? <Lock className="size-3" /> : <LockOpen className="size-3" />}
-                  {apiKeyConfigured
-                    ? t('auto.components.settings.ZcodePlanAccountsSection.saved', 'Saved')
-                    : t('auto.components.settings.ZcodePlanAccountsSection.notSaved', 'Not saved')}
-                </Badge>
-              ) : null}
-            </div>
-          </div>
-          <UnsealedCredentialNotice
-            protection={status?.apiKeyProtection ?? null}
-            credentialName={t(
-              'auto.components.settings.ZcodePlanAccountsSection.title',
-              'GLM Coding Plan'
-            )}
-          />
-          {unreadableNotice ? (
-            <p className="text-xs text-muted-foreground">{unreadableNotice}</p>
-          ) : null}
-          <div className="flex gap-2">
-            <Input
-              id="zcode-plan-api-key"
-              type="password"
-              disabled={credentialBusy || !keyEditable}
-              value={apiKeyDraft}
-              onChange={(e) => setApiKeyDraft(e.target.value)}
-              placeholder={t(
-                'auto.components.settings.ZcodePlanAccountsSection.keyPlaceholder',
-                'Paste your GLM Coding Plan API key'
-              )}
-              spellCheck={false}
-              className="flex-1"
-            />
-            <Button
-              size="xs"
-              onClick={() => void saveApiKey()}
-              disabled={credentialBusy || !keyEditable || !apiKeyDraft.trim()}
-              className="shrink-0"
-            >
-              {credentialBusy ? <Loader2 className="size-3 animate-spin" /> : null}
-              {apiKeyConfigured
-                ? t('auto.components.settings.ZcodePlanAccountsSection.replace', 'Replace')
-                : t('auto.components.settings.ZcodePlanAccountsSection.save', 'Save')}
-            </Button>
-            {apiKeyConfigured ? (
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => void clearApiKey()}
-                disabled={credentialBusy || !credentialEditable}
-                className="shrink-0"
-              >
-                {t('auto.components.settings.ZcodePlanAccountsSection.forgetKey', 'Forget key')}
-              </Button>
-            ) : null}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.ZcodePlanAccountsSection.keyHelp',
-              'The same key your coding tools use for the plan (for example Claude Code with ANTHROPIC_BASE_URL pointed at the site). Switching the site above changes which host receives it.'
-            )}
-          </p>
-        </SearchableSetting>
+        <ZcodePlanApiKeyField
+          host={host}
+          t={t}
+          detailsUnavailable={detailsUnavailable}
+          formKeyConfigured={formKeyConfigured}
+          formKeyProtection={formKeyProtection}
+          unreadableNotice={unreadableNotice}
+          credentialBusy={credentialBusy}
+          keyEditable={keyEditable}
+          credentialEditable={credentialEditable}
+          apiKeyDraft={apiKeyDraft}
+          setApiKeyDraft={setApiKeyDraft}
+          saveApiKey={saveApiKey}
+          clearApiKey={clearApiKey}
+        />
 
         {!webClient && hostLabel === null ? <ZcodeCliSetupSection /> : null}
 
-        {usageWindows.length > 0 ? (
+        {usageWindows.length > 0 && (!accountsStored || viewedAccount?.active) ? (
           <SearchableSetting
             title={t('auto.components.settings.ZcodePlanAccountsSection.usageTitle', 'Plan usage')}
             description={t(

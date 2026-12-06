@@ -113,6 +113,13 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://zcode.z.ai/en/docs'
     },
     {
+      id: 'minimax-code',
+      label: translate('auto.lib.agent.catalog.minimax_code_label', 'MiniMax Code'),
+      cmd: 'mcode',
+      searchAliases: ['mcode', 'minimax'],
+      homepageUrl: 'https://www.minimax.io'
+    },
+    {
       id: 'pi',
       label: translate('auto.lib.agent.catalog.302934c5d9', 'Pi'),
       cmd: 'pi',

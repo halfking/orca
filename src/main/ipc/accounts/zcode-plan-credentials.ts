@@ -12,8 +12,13 @@ export function registerZcodePlanCredentialsHandlers(
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('zcodePlanCredentials:getStatus', () => getZcodePlanCredentialsStatus())
-  ipc.handle('zcodePlanCredentials:saveApiKey', (_event, key: unknown) =>
-    saveZcodePlanApiKeyCredential(rateLimits, key)
-  )
+  for (const channel of [
+    'zcodePlanCredentials:saveApiKey',
+    'zcodePlanCredentials:accountCommand'
+  ] as const) {
+    ipc.handle(channel, (_event, payload: unknown) =>
+      saveZcodePlanApiKeyCredential(rateLimits, payload)
+    )
+  }
   ipc.handle('zcodePlanCredentials:clearApiKey', () => clearZcodePlanApiKeyCredential(rateLimits))
 }

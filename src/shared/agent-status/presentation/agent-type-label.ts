@@ -32,6 +32,7 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   kimi: 'Kimi',
   muse: 'Muse',
   zcode: 'ZCode',
+  'minimax-code': 'MiniMax Code',
   dsh: 'DeepSeek Harness',
   dsb: 'DeepSeek Build',
   jcode: 'Jcode',

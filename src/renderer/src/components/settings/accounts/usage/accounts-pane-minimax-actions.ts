@@ -6,10 +6,12 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
+  callMiniMaxAccountCommand,
   callMiniMaxCredentials,
   UsageCredentialsHostOutdatedError,
   type MiniMaxCredentialAction
 } from '@/runtime/provider-accounts/usage/runtime-usage-credentials-client'
+import type { MiniMaxAccountCommand } from '../../../../../../shared/agent-accounts/usage-credentials/usage-provider-accounts'
 import type { UsageCredentialAccess } from './usage-credential-host'
 
 type MiniMaxCredentialActionContext = {
@@ -22,6 +24,8 @@ type MiniMaxCredentialActionContext = {
   setAccess: Dispatch<SetStateAction<UsageCredentialAccess>>
   setMiniMaxCredentialBusy: Dispatch<SetStateAction<boolean>>
   recordFeatureInteraction: (featureId: FeatureInteractionId) => void
+  accountsStored: boolean
+  accountId: string | null
 }
 
 export function createMiniMaxCredentialActions(
@@ -52,7 +56,13 @@ export function createMiniMaxCredentialActions(
   ): Promise<void> => {
     setMiniMaxCredentialBusy(true)
     try {
-      const status = await callMiniMaxCredentials(owner, action, options.value)
+      const status = await callTargetedMiniMaxCredential(
+        owner,
+        action,
+        options.value,
+        context.accountsStored,
+        context.accountId
+      )
       if (options.saved && !options.saved.landed(status)) {
         throw new Error(options.saved.notSaved)
       }
@@ -98,7 +108,8 @@ export function createMiniMaxCredentialActions(
       clearDraft: clearCookieDraft,
       failureMessage: cookieFailure,
       saved: {
-        landed: (status) => status.cookieConfigured,
+        landed: (status) =>
+          miniMaxAccountFlag(status, 'cookieConfigured', context.accountsStored, context.accountId),
         notSaved: t(
           'auto.components.settings.AccountsPane.8e6f0cb1d8',
           'MiniMax cookie was not saved.'
@@ -121,7 +132,8 @@ export function createMiniMaxCredentialActions(
       clearDraft: clearApiKeyDraft,
       failureMessage: apiKeyFailure,
       saved: {
-        landed: (status) => status.apiKeyConfigured,
+        landed: (status) =>
+          miniMaxAccountFlag(status, 'apiKeyConfigured', context.accountsStored, context.accountId),
         notSaved: t(
           'auto.components.settings.AccountsPane.7c5d8a4e1b',
           'MiniMax API key was not saved.'
@@ -139,4 +151,37 @@ export function createMiniMaxCredentialActions(
     clearMiniMaxApiKey: () =>
       run('clearApiKey', { clearDraft: clearApiKeyDraft, failureMessage: apiKeyFailure })
   }
+}
+
+function miniMaxAccountFlag(
+  status: MiniMaxCredentialsStatus,
+  field: 'cookieConfigured' | 'apiKeyConfigured',
+  accountsStored: boolean,
+  accountId: string | null
+): boolean {
+  if (accountsStored && accountId && status.accounts) {
+    return status.accounts.find((account) => account.id === accountId)?.[field] === true
+  }
+  return status[field]
+}
+
+async function callTargetedMiniMaxCredential(
+  owner: MiniMaxCredentialActionContext['owner'],
+  action: MiniMaxCredentialAction,
+  value: string | undefined,
+  accountsStored: boolean,
+  accountId: string | null
+): Promise<MiniMaxCredentialsStatus> {
+  if (!accountsStored || !accountId || action === 'getStatus') {
+    return callMiniMaxCredentials(owner, action, value)
+  }
+  const command: MiniMaxAccountCommand =
+    action === 'saveApiKey'
+      ? { command: 'saveApiKey', accountId, apiKey: value ?? '' }
+      : action === 'clearApiKey'
+        ? { command: 'clearApiKey', accountId }
+        : action === 'saveCookie'
+          ? { command: 'saveCookie', accountId, cookie: value ?? '' }
+          : { command: 'clearCookie', accountId }
+  return callMiniMaxAccountCommand(owner, command)
 }

@@ -114,8 +114,10 @@ import {
   AntigravityUnheldTerminalsParams
 } from './accounts/antigravity-accounts-params'
 import {
+  MiniMaxAccountCommandParams,
   UsageCredentialApiKeyParams,
-  UsageCredentialSessionCookieParams
+  UsageCredentialSessionCookieParams,
+  ZcodePlanAccountCommandParams
 } from './accounts/usage-credentials-params'
 import {
   AgentActivityClearParams,
@@ -1188,6 +1190,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.hostSignInWait': HostAccountSignInWaitParams,
   'accounts.list': ListAccountsParams,
   'accounts.listData': null,
+  'accounts.minimaxAccountCommand': MiniMaxAccountCommandParams,
   'accounts.minimaxClearApiKey': null,
   'accounts.minimaxClearSessionCookie': null,
   'accounts.minimaxCredentialsStatus': null,
@@ -1205,6 +1208,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.setHostLaunchEnv': HostAccountLaunchEnvParams,
   'accounts.subscribe': null,
   'accounts.unsubscribe': AccountsUnsubscribeParams,
+  'accounts.zcodePlanAccountCommand': ZcodePlanAccountCommandParams,
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,

@@ -34,13 +34,15 @@ const MINIMAX_CREDENTIALS_CHANNELS = [
   'minimaxCredentials:saveCookie',
   'minimaxCredentials:clearCookie',
   'minimaxCredentials:saveApiKey',
-  'minimaxCredentials:clearApiKey'
+  'minimaxCredentials:clearApiKey',
+  'minimaxCredentials:accountCommand'
 ] as const
 
 const ZCODE_PLAN_CREDENTIALS_CHANNELS = [
   'zcodePlanCredentials:getStatus',
   'zcodePlanCredentials:saveApiKey',
-  'zcodePlanCredentials:clearApiKey'
+  'zcodePlanCredentials:clearApiKey',
+  'zcodePlanCredentials:accountCommand'
 ] as const
 
 const GROK_ACCOUNT_CHANNELS = ['grokAccounts:getStatus'] as const

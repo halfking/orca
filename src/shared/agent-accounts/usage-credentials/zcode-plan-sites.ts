@@ -13,6 +13,17 @@ export const ZCODE_PLAN_SITE_CONSOLE_URLS: Record<ZcodePlanSite, string> = {
   bigmodel: 'https://open.bigmodel.cn/usercenter/proj-mgmt/apikeys'
 }
 
+export type ZcodePlanUsageAccountSummary = {
+  id: string
+  label: string
+  active: boolean
+  apiKeyConfigured: boolean
+  apiKeyProtection: SecretAtRestProtection | null
+  apiKeyUnreadable?: 'sealed-elsewhere' | 'unreadable'
+  /** Absent until a second account is stored; Settings then uses the host setting. */
+  site?: ZcodePlanSite
+}
+
 export type ZcodePlanCredentialsStatus = {
   detailsUnavailable?: boolean
   apiKeyConfigured: boolean
@@ -21,4 +32,8 @@ export type ZcodePlanCredentialsStatus = {
   /** Set when the saved file cannot be used here; 'sealed-elsewhere' means the other Orca app
    *  on that machine (desktop vs orcad) saved it. */
   apiKeyUnreadable?: 'sealed-elsewhere' | 'unreadable'
+  /** Present on hosts that can store more than one GLM Coding Plan account. Older hosts omit it. */
+  accounts?: ZcodePlanUsageAccountSummary[]
+  activeAccountId?: string
+  accountsStored?: boolean
 }

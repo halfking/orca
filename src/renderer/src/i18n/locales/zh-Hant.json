@@ -2693,6 +2693,7 @@
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
           "zcode_label": "ZCode",
+          "minimax_code_label": "MiniMax Code",
           "d443a47995": "Prime Agent",
           "mimo_code_label": "MiMo Code",
           "opencode2_label": "OpenCode 2",
@@ -15094,6 +15095,23 @@
           "shownPluginCount_one": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "shownPluginCount_other": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "samePublisher": "更多列為 {{value0}} 的外掛"
+        },
+        "usageAccounts": {
+          "defaultName": "帳戶 {{value0}}",
+          "title": "帳戶",
+          "help": "可以儲存多個帳戶。用量重新整理會跟隨目前的帳戶。",
+          "add": "新增帳戶",
+          "current": "目前",
+          "notSet": "未設定",
+          "saveName": "儲存",
+          "rename": "重新命名",
+          "use": "使用",
+          "confirmRemove": "確認移除",
+          "remove": "移除",
+          "currentName": "目前帳戶的名稱",
+          "newName": "新帳戶名稱",
+          "cancel": "取消",
+          "updateFailed": "帳戶更新失敗。"
         }
       },
       "right": {

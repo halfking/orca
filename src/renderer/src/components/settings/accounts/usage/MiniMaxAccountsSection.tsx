@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { ExternalLink, ShieldCheck } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -8,6 +9,7 @@ import { MiniMaxIcon } from '../../../status-bar/accounts/provider-icons'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { DebouncedSettingsTextInput } from '../../form-controls/DebouncedSettingsTextInput'
 import { MiniMaxCredentials, miniMaxStorageHelp } from './accounts-pane-minimax-credentials'
+import { UsageProviderAccountSwitcher } from './usage-provider-account-switcher'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { useMiniMaxCredentials } from './use-minimax-credentials'
 import {
@@ -33,21 +35,72 @@ export function MiniMaxAccountsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const credentials = useMiniMaxCredentials(host.owner)
-  const { miniMaxConfigured, miniMaxApiKeyConfigured, miniMaxCredentialBusy } = credentials
+  const { miniMaxCredentialBusy } = credentials
   const settings = usageSettings.settings
+  const activeAccount = credentials.accounts.find((account) => account.active) ?? null
+  const viewedAccount = credentials.viewedAccount
+  const configured = activeAccount
+    ? activeAccount.cookieConfigured || activeAccount.apiKeyConfigured
+    : credentials.miniMaxConfigured || credentials.miniMaxApiKeyConfigured
+  const endpoint = credentials.accountsStored
+    ? (viewedAccount?.endpoint ?? settings?.minimaxEndpoint ?? '')
+    : (settings?.minimaxEndpoint ?? '')
+  const groupId = credentials.accountsStored
+    ? (viewedAccount?.groupId ?? '')
+    : (settings?.minimaxGroupId ?? '')
+  const usageModels = credentials.accountsStored
+    ? (viewedAccount?.usageModels ?? '')
+    : (settings?.minimaxUsageModels ?? '')
   const consoleUrl =
-    settings?.minimaxEndpoint === 'cn'
+    endpoint === 'cn'
       ? 'https://platform.minimaxi.com/console/usage'
       : 'https://platform.minimax.io/console/usage'
-  const configured = miniMaxConfigured || miniMaxApiKeyConfigured
   const accessNotice = usageCredentialAccessNotice(host, credentials.access, t)
   const settingsUnavailable = settings === null
-  const handleMiniMaxEndpointChange = (value: string): void => {
-    if ((value !== 'overseas' && value !== 'cn') || value === settings?.minimaxEndpoint) {
+  useEffect(() => {
+    if (!credentials.accountsStored || !activeAccount?.endpoint || settings === null) {
       return
     }
+    if (
+      activeAccount.endpoint === settings.minimaxEndpoint &&
+      (activeAccount.groupId ?? '') === (settings.minimaxGroupId ?? '') &&
+      (activeAccount.usageModels ?? '') === (settings.minimaxUsageModels ?? '')
+    ) {
+      return
+    }
+    void usageSettings.update({
+      minimaxEndpoint: activeAccount.endpoint,
+      minimaxGroupId: activeAccount.groupId ?? '',
+      minimaxUsageModels: activeAccount.usageModels ?? 'general'
+    })
+  }, [
+    activeAccount?.endpoint,
+    activeAccount?.groupId,
+    activeAccount?.id,
+    activeAccount?.usageModels,
+    credentials.accountsStored,
+    settings,
+    settings?.minimaxEndpoint,
+    settings?.minimaxGroupId,
+    settings?.minimaxUsageModels,
+    usageSettings,
+    usageSettings.update
+  ])
+  const handleMiniMaxEndpointChange = (value: string): void => {
+    if ((value !== 'overseas' && value !== 'cn') || value === endpoint) {
+      return
+    }
+    const nextEndpoint = value === 'cn' ? 'cn' : 'overseas'
     recordFeatureInteraction('usage-tracking')
-    void usageSettings.update({ minimaxEndpoint: value })
+    if (!credentials.accountsStored || !viewedAccount) {
+      void usageSettings.update({ minimaxEndpoint: nextEndpoint })
+      return
+    }
+    void credentials.updateAccount(viewedAccount.id, {
+      endpoint: nextEndpoint,
+      groupId: viewedAccount.groupId ?? '',
+      usageModels: viewedAccount.usageModels ?? settings?.minimaxUsageModels ?? 'general'
+    })
   }
   return (
     <div id={ACCOUNTS_SECTION_IDS.minimax} className="scroll-mt-6">
@@ -98,6 +151,56 @@ export function MiniMaxAccountsSection({
           </div>
         </div>
 
+        {credentials.accounts.length > 0 ? (
+          <UsageProviderAccountSwitcher
+            accounts={credentials.accounts.map((account) => ({
+              id: account.id,
+              label: account.label,
+              active: account.active,
+              configured: account.cookieConfigured || account.apiKeyConfigured
+            }))}
+            accountsStored={credentials.accountsStored}
+            viewedId={viewedAccount?.id ?? null}
+            busy={miniMaxCredentialBusy}
+            editable={credentials.editable}
+            profileLabel={t('auto.components.settings.AccountsPane.f8a4b9d210', 'MiniMax endpoint')}
+            defaultProfile={endpoint === 'cn' ? 'cn' : 'overseas'}
+            profileOptions={[
+              {
+                value: 'overseas',
+                label: t(
+                  'auto.components.settings.AccountsPane.endpointOverseas',
+                  'Overseas (platform.minimax.io)'
+                )
+              },
+              {
+                value: 'cn',
+                label: t(
+                  'auto.components.settings.AccountsPane.endpointChina',
+                  'China (platform.minimaxi.com)'
+                )
+              }
+            ]}
+            onView={credentials.setViewedAccountId}
+            onAdd={(input) =>
+              credentials.addAccount({
+                command: 'add',
+                label: input.label,
+                endpoint: input.profile === 'cn' ? 'cn' : 'overseas',
+                groupId: '',
+                usageModels: settings?.minimaxUsageModels || 'general',
+                legacyLabel: input.legacyLabel,
+                legacyEndpoint: settings?.minimaxEndpoint === 'cn' ? 'cn' : 'overseas',
+                legacyGroupId: settings?.minimaxGroupId ?? '',
+                legacyUsageModels: settings?.minimaxUsageModels ?? 'general'
+              })
+            }
+            onRename={credentials.renameAccount}
+            onRemove={credentials.removeAccount}
+            onSelect={credentials.selectAccount}
+          />
+        ) : null}
+
         <SearchableSetting
           title={t('auto.components.settings.AccountsPane.f8a4b9d210', 'MiniMax endpoint')}
           description={t(
@@ -111,7 +214,7 @@ export function MiniMaxAccountsSection({
             {t('auto.components.settings.AccountsPane.f8a4b9d210', 'MiniMax endpoint')}
           </Label>
           <Select
-            value={settings?.minimaxEndpoint ?? ''}
+            value={endpoint}
             onValueChange={handleMiniMaxEndpointChange}
             disabled={miniMaxCredentialBusy || settingsUnavailable}
           >
@@ -146,7 +249,11 @@ export function MiniMaxAccountsSection({
         <MiniMaxCredentials
           credentials={credentials}
           host={host}
-          miniMaxRateLimits={miniMaxRateLimits}
+          miniMaxRateLimits={
+            credentials.accountsStored && viewedAccount && !viewedAccount.active
+              ? null
+              : miniMaxRateLimits
+          }
           consoleUrl={consoleUrl}
         />
 
@@ -179,8 +286,18 @@ export function MiniMaxAccountsSection({
             </Label>
             <DebouncedSettingsTextInput
               type="text"
-              value={settings?.minimaxGroupId ?? ''}
-              commit={(minimaxGroupId) => void usageSettings.update({ minimaxGroupId })}
+              value={groupId}
+              commit={(minimaxGroupId) => {
+                if (!credentials.accountsStored || !viewedAccount) {
+                  void usageSettings.update({ minimaxGroupId })
+                  return
+                }
+                void credentials.updateAccount(viewedAccount.id, {
+                  endpoint: viewedAccount.endpoint ?? 'overseas',
+                  groupId: minimaxGroupId,
+                  usageModels: viewedAccount.usageModels ?? 'general'
+                })
+              }}
               disabled={settingsUnavailable}
               placeholder={t(
                 'auto.components.settings.AccountsPane.0747d6391a',
@@ -205,8 +322,18 @@ export function MiniMaxAccountsSection({
             </Label>
             <DebouncedSettingsTextInput
               type="text"
-              value={settings?.minimaxUsageModels ?? ''}
-              commit={(minimaxUsageModels) => void usageSettings.update({ minimaxUsageModels })}
+              value={usageModels}
+              commit={(minimaxUsageModels) => {
+                if (!credentials.accountsStored || !viewedAccount) {
+                  void usageSettings.update({ minimaxUsageModels })
+                  return
+                }
+                void credentials.updateAccount(viewedAccount.id, {
+                  endpoint: viewedAccount.endpoint ?? 'overseas',
+                  groupId: viewedAccount.groupId ?? '',
+                  usageModels: minimaxUsageModels
+                })
+              }}
               disabled={settingsUnavailable}
               placeholder={t('auto.components.settings.AccountsPane.3c92b0d31c', 'general')}
               spellCheck={false}

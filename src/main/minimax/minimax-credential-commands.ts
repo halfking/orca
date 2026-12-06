@@ -1,35 +1,37 @@
 // Share host-local credential commands across IPC/RPC so paired saves reach the usage poller.
 import {
-  clearMiniMaxSessionCookie,
   getMiniMaxSessionCookieProtection,
   hasMiniMaxSessionCookie,
   COOKIE_ENVELOPE_PREFIX,
-  getMiniMaxCookiePath,
-  saveMiniMaxSessionCookie
+  getMiniMaxCookiePath
 } from './minimax-cookie-store'
 import {
-  clearMiniMaxApiKey,
   getMiniMaxApiKeyProtection,
   hasMiniMaxApiKey,
-  miniMaxApiKeyEnvelopeFile,
-  saveMiniMaxApiKey
+  miniMaxApiKeyEnvelopeFile
 } from './minimax-api-key-store'
-import {
-  refuseCredentialSealedElsewhere,
-  savedCredentialUnreadable
-} from '../credentials/saved-credential-readability'
+import { savedCredentialUnreadable } from '../credentials/saved-credential-readability'
 import { clearMiniMaxSessionCookieJar } from '../rate-limits/providers/minimax/minimax-request-context'
 import { refreshAfterCredentialChange } from '../ipc/accounts/credential-change-rate-limit-refresh'
 import { getMainHttpClient } from '../network/http-client'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type { MiniMaxCredentialsStatus } from '../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
+import type { MiniMaxAccountCommand } from '../../shared/agent-accounts/usage-credentials/usage-provider-accounts'
+import { attachMiniMaxAccounts } from './minimax-usage-accounts'
+import {
+  applyMiniMaxAccountCommand,
+  clearActiveMiniMaxApiKey,
+  clearActiveMiniMaxCookie,
+  saveActiveMiniMaxApiKey,
+  saveActiveMiniMaxCookie
+} from './minimax-usage-account-commands'
 
 type UsageRefresher = Pick<RateLimitService, 'refresh' | 'invalidateMiniMaxCredentialState'>
 
 export async function getMiniMaxCredentialsStatus(): Promise<MiniMaxCredentialsStatus> {
   const cookieConfigured = await hasMiniMaxSessionCookie()
   const apiKeyConfigured = await hasMiniMaxApiKey()
-  return {
+  const legacy = {
     configured: cookieConfigured || apiKeyConfigured,
     cookieConfigured,
     apiKeyConfigured,
@@ -41,6 +43,7 @@ export async function getMiniMaxCredentialsStatus(): Promise<MiniMaxCredentialsS
       ? await savedCredentialUnreadable(miniMaxApiKeyEnvelopeFile())
       : undefined
   }
+  return attachMiniMaxAccounts(legacy)
 }
 
 async function cookieUnreadable(): Promise<ReturnType<typeof savedCredentialUnreadable>> {
@@ -49,21 +52,6 @@ async function cookieUnreadable(): Promise<ReturnType<typeof savedCredentialUnre
     envelopePrefix: COOKIE_ENVELOPE_PREFIX,
     legacyRaw: true
   })
-}
-
-/** Refuse unreadable saved credentials; forgetting remains available. */
-export async function assertMiniMaxCredentialOpensHere(
-  credential: 'apiKey' | 'cookie'
-): Promise<void> {
-  const unreadable =
-    credential === 'apiKey'
-      ? await savedCredentialUnreadable(miniMaxApiKeyEnvelopeFile())
-      : await cookieUnreadable()
-  if (unreadable === 'sealed-elsewhere') {
-    refuseCredentialSealedElsewhere(
-      credential === 'apiKey' ? 'MiniMax API key' : 'MiniMax session cookie'
-    )
-  }
 }
 
 function refreshAfterChange(rateLimits: UsageRefresher | null, action: 'save' | 'clear'): void {
@@ -88,21 +76,31 @@ export async function saveMiniMaxSessionCookieCredential(
       'MiniMax session cookies need the Orca desktop app on this computer. Save an API key instead.'
     )
   }
-  await saveMiniMaxSessionCookie(cookie)
-  refreshAfterChange(rateLimits, 'save')
+  const changed = await saveActiveMiniMaxCookie(cookie)
+  if (changed) {
+    refreshAfterChange(rateLimits, 'save')
+  }
   return getMiniMaxCredentialsStatus()
 }
 
-export async function clearMiniMaxSessionCookieCredential(
-  rateLimits: UsageRefresher | null
-): Promise<MiniMaxCredentialsStatus> {
-  await clearMiniMaxSessionCookie()
+async function clearCookieJar(): Promise<void> {
   try {
     await clearMiniMaxSessionCookieJar()
   } catch (error) {
     console.error('[minimax] failed to clear session cookie jar after credential clear:', error)
   }
-  refreshAfterChange(rateLimits, 'clear')
+}
+
+export async function clearMiniMaxSessionCookieCredential(
+  rateLimits: UsageRefresher | null
+): Promise<MiniMaxCredentialsStatus> {
+  const result = await clearActiveMiniMaxCookie()
+  if (result.clearedActiveCookie) {
+    await clearCookieJar()
+  }
+  if (result.activeCredentialChanged) {
+    refreshAfterChange(rateLimits, 'clear')
+  }
   return getMiniMaxCredentialsStatus()
 }
 
@@ -113,15 +111,36 @@ export async function saveMiniMaxApiKeyCredential(
   if (typeof key !== 'string') {
     throw new Error('MiniMax API key must be a string')
   }
-  await saveMiniMaxApiKey(key)
-  refreshAfterChange(rateLimits, 'save')
+  if (await saveActiveMiniMaxApiKey(key)) {
+    refreshAfterChange(rateLimits, 'save')
+  }
   return getMiniMaxCredentialsStatus()
 }
 
 export async function clearMiniMaxApiKeyCredential(
   rateLimits: UsageRefresher | null
 ): Promise<MiniMaxCredentialsStatus> {
-  await clearMiniMaxApiKey()
-  refreshAfterChange(rateLimits, 'clear')
+  if (await clearActiveMiniMaxApiKey()) {
+    refreshAfterChange(rateLimits, 'clear')
+  }
+  return getMiniMaxCredentialsStatus()
+}
+
+export async function runMiniMaxAccountCommand(
+  rateLimits: UsageRefresher | null,
+  command: MiniMaxAccountCommand
+): Promise<MiniMaxCredentialsStatus> {
+  if (command.command === 'saveCookie' && getMainHttpClient().partitionSession === undefined) {
+    throw new Error(
+      'MiniMax session cookies need the Orca desktop app on this computer. Save an API key instead.'
+    )
+  }
+  const result = await applyMiniMaxAccountCommand(command)
+  if (result.clearedActiveCookie) {
+    await clearCookieJar()
+  }
+  if (result.activeCredentialChanged) {
+    refreshAfterChange(rateLimits, result.clearedActiveCookie ? 'clear' : 'save')
+  }
   return getMiniMaxCredentialsStatus()
 }

@@ -1,5 +1,21 @@
 import type { SecretAtRestProtection } from '../../secure-storage/secret-at-rest-protection'
 
+export type MiniMaxUsageAccountSummary = {
+  id: string
+  label: string
+  active: boolean
+  cookieConfigured: boolean
+  apiKeyConfigured: boolean
+  cookieProtection: SecretAtRestProtection | null
+  apiKeyProtection: SecretAtRestProtection | null
+  cookieUnreadable?: 'sealed-elsewhere' | 'unreadable'
+  apiKeyUnreadable?: 'sealed-elsewhere' | 'unreadable'
+  /** Absent until a second account is stored; Settings then uses the host setting. */
+  endpoint?: 'overseas' | 'cn'
+  groupId?: string
+  usageModels?: string
+}
+
 export type MiniMaxCredentialsStatus = {
   configured: boolean
   cookieConfigured: boolean
@@ -13,4 +29,8 @@ export type MiniMaxCredentialsStatus = {
    *  on that machine (desktop vs orcad) saved it. */
   cookieUnreadable?: 'sealed-elsewhere' | 'unreadable'
   apiKeyUnreadable?: 'sealed-elsewhere' | 'unreadable'
+  /** Present on hosts that can store more than one MiniMax account. Older hosts omit it. */
+  accounts?: MiniMaxUsageAccountSummary[]
+  activeAccountId?: string
+  accountsStored?: boolean
 }

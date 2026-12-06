@@ -2741,7 +2741,8 @@
           "opencode2_label": "OpenCode 2",
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
-          "jcode_label": "Jcode"
+          "jcode_label": "Jcode",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -15370,6 +15371,23 @@
           "cancel": "Cancel",
           "confirm": "Remove",
           "unknownHost": "Unknown host"
+        },
+        "usageAccounts": {
+          "defaultName": "Account {{value0}}",
+          "title": "Accounts",
+          "help": "Save more than one account. Usage refresh follows the current account.",
+          "add": "Add account",
+          "current": "Current",
+          "notSet": "Not set",
+          "saveName": "Save",
+          "rename": "Rename",
+          "use": "Use",
+          "confirmRemove": "Confirm remove",
+          "remove": "Remove",
+          "currentName": "Name for the current account",
+          "newName": "New account name",
+          "cancel": "Cancel",
+          "updateFailed": "Account update failed."
         }
       },
       "right": {

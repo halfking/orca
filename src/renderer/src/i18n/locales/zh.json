@@ -1980,6 +1980,7 @@
           "opencode2_label": "OpenCode 2",
           "codebuddy_label": "CodeBuddy",
           "zcode_label": "ZCode",
+          "minimax_code_label": "MiniMax Code",
           "jcode_label": "Jcode",
           "freebuff_label": "Freebuff",
           "dsh_label": "DeepSeek Harness",
@@ -14380,6 +14381,23 @@
           "cancel": "取消",
           "confirm": "移除",
           "unknownHost": "未知主机"
+        },
+        "usageAccounts": {
+          "defaultName": "账户 {{value0}}",
+          "title": "账户",
+          "help": "可以保存多个账户。用量刷新跟随当前账户。",
+          "add": "添加账户",
+          "current": "当前",
+          "notSet": "未设置",
+          "saveName": "保存",
+          "rename": "重命名",
+          "use": "使用",
+          "confirmRemove": "确认移除",
+          "remove": "移除",
+          "currentName": "当前账户的名称",
+          "newName": "新账户名称",
+          "cancel": "取消",
+          "updateFailed": "账户更新失败。"
         }
       },
       "right": {

@@ -1,22 +1,36 @@
 import { defineMethod } from '../../core'
 import {
+  MiniMaxAccountCommandParams,
   UsageCredentialApiKeyParams,
-  UsageCredentialSessionCookieParams
+  UsageCredentialSessionCookieParams,
+  ZcodePlanAccountCommandParams
 } from '../../../../../shared/rpc-contract/accounts/usage-credentials-params'
 import {
-  assertMiniMaxCredentialOpensHere,
   clearMiniMaxApiKeyCredential,
   clearMiniMaxSessionCookieCredential,
   getMiniMaxCredentialsStatus,
+  runMiniMaxAccountCommand,
   saveMiniMaxApiKeyCredential,
   saveMiniMaxSessionCookieCredential
 } from '../../../../minimax/minimax-credential-commands'
 import {
-  assertZcodePlanApiKeyOpensHere,
   clearZcodePlanApiKeyCredential,
   getZcodePlanCredentialsStatus,
   saveZcodePlanApiKeyCredential
 } from '../../../../zcode/zcode-plan-credential-commands'
+import type { ZcodePlanAccountCommand } from '../../../../../shared/agent-accounts/usage-credentials/usage-provider-accounts'
+
+function saveZcodePlanCredential(
+  payload: { apiKey: string } | ZcodePlanAccountCommand,
+  runtime: {
+    requireUsageRateLimits: () => Parameters<typeof saveZcodePlanApiKeyCredential>[0]
+  }
+): ReturnType<typeof saveZcodePlanApiKeyCredential> {
+  return saveZcodePlanApiKeyCredential(
+    runtime.requireUsageRateLimits(),
+    'command' in payload ? payload : payload.apiKey
+  )
+}
 
 // Host pollers own these keys; replies expose presence/protection only. Hosts without pollers refuse calls (including WSL).
 // Never overwrite keys sealed by another Orca app; forgetting them is allowed.
@@ -36,7 +50,6 @@ export const USAGE_CREDENTIAL_METHODS = [
     params: UsageCredentialApiKeyParams,
     handler: async ({ apiKey }, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
-      await assertMiniMaxCredentialOpensHere('apiKey')
       return saveMiniMaxApiKeyCredential(rateLimits, apiKey)
     }
   }),
@@ -55,7 +68,6 @@ export const USAGE_CREDENTIAL_METHODS = [
     params: UsageCredentialSessionCookieParams,
     handler: async ({ cookie }, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
-      await assertMiniMaxCredentialOpensHere('cookie')
       return saveMiniMaxSessionCookieCredential(rateLimits, cookie)
     }
   }),
@@ -81,11 +93,22 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.zcodePlanSaveApiKey',
     permission: 'accounts-admin',
     params: UsageCredentialApiKeyParams,
-    handler: async ({ apiKey }, { runtime }) => {
+    handler: (payload, { runtime }) => saveZcodePlanCredential(payload, runtime)
+  }),
+  defineMethod({
+    name: 'accounts.minimaxAccountCommand',
+    permission: 'accounts-admin',
+    params: MiniMaxAccountCommandParams,
+    handler: async (command, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
-      await assertZcodePlanApiKeyOpensHere()
-      return saveZcodePlanApiKeyCredential(rateLimits, apiKey)
+      return runMiniMaxAccountCommand(rateLimits, command)
     }
+  }),
+  defineMethod({
+    name: 'accounts.zcodePlanAccountCommand',
+    permission: 'accounts-admin',
+    params: ZcodePlanAccountCommandParams,
+    handler: (command, { runtime }) => saveZcodePlanCredential(command, runtime)
   }),
   defineMethod({
     name: 'accounts.zcodePlanClearApiKey',

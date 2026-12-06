@@ -1,9 +1,11 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { MiniMaxAccountCommandParams } from '../../../shared/rpc-contract/accounts/usage-credentials-params'
 import {
   clearMiniMaxApiKeyCredential,
   clearMiniMaxSessionCookieCredential,
   getMiniMaxCredentialsStatus,
+  runMiniMaxAccountCommand,
   saveMiniMaxApiKeyCredential,
   saveMiniMaxSessionCookieCredential
 } from '../../minimax/minimax-credential-commands'
@@ -24,4 +26,7 @@ export function registerMiniMaxCredentialsHandlers(
     saveMiniMaxApiKeyCredential(rateLimits, key)
   )
   ipc.handle('minimaxCredentials:clearApiKey', () => clearMiniMaxApiKeyCredential(rateLimits))
+  ipc.handle('minimaxCredentials:accountCommand', (_event, command: unknown) =>
+    runMiniMaxAccountCommand(rateLimits, MiniMaxAccountCommandParams.parse(command))
+  )
 }

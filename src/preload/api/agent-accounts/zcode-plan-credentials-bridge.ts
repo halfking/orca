@@ -8,5 +8,7 @@ export const zcodePlanCredentialsApi = {
   saveApiKey: (key: string): Promise<ZcodePlanCredentialsStatus> =>
     ipcRenderer.invoke('zcodePlanCredentials:saveApiKey', key),
   clearApiKey: (): Promise<ZcodePlanCredentialsStatus> =>
-    ipcRenderer.invoke('zcodePlanCredentials:clearApiKey')
+    ipcRenderer.invoke('zcodePlanCredentials:clearApiKey'),
+  accountCommand: (command): Promise<ZcodePlanCredentialsStatus> =>
+    ipcRenderer.invoke('zcodePlanCredentials:accountCommand', command)
 } satisfies PreloadApi['zcodePlanCredentials']
