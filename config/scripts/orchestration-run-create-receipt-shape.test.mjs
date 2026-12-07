@@ -58,6 +58,12 @@ describe('run-create receipt shape', () => {
     expect(receipt.result.run.id).toBeTruthy()
   })
 
+  it('answers check with the ok envelope the wave barrier reads', () => {
+    const receipt = runStub(['orchestration', 'check', '--wait', '--json'])
+    expect(receipt.ok).toBe(true)
+    expect(receipt.result.messages.length).toBeGreaterThan(0)
+  })
+
   it('answers the other two commands in their recorded shapes too', () => {
     // task-create alternates between two id locations on purpose, so both must be non-empty.
     const first = runStub(['orchestration', 'task-create', '--task-title', 't', '--deps', '[]'])

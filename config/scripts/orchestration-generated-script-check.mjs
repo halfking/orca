@@ -58,6 +58,9 @@ if (command === 'run-create') {
   }))
 } else if (command === 'gate-create') {
   process.stdout.write(JSON.stringify({ result: { gate: { id: 'gate_stub', resolved: false } } }))
+} else if (command === 'check') {
+  // orchestration check --json prints { ok, result }, and a settled wait has messages.
+  process.stdout.write(JSON.stringify({ ok: true, result: { messages: [{ id: 'msg_stub', type: 'worker_done' }] } }))
 } else {
   process.stdout.write(JSON.stringify({ error: { code: 'invalid_argument', message: 'unsupported ' + command } }))
 }

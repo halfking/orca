@@ -61,7 +61,7 @@ L4 合并层  合并协议 + 合并脚本（rebase → 回归 → 合入 → 冲
 | 状态可查    | `run-show` / `task-list` / `dispatch-show` / `worker-list` / `worker-show` / `gate-list`，均可 `--json`                                                               | `orca orchestration --help`                                                                                                               |
 | 存活判据    | `live` / `unverifiable` / `exited` 三态；`projection.attention` + 字面 `projection.nextAction` argv                                                                   | `worker/fleet/worker-list-projection.ts`                                                                                                  |
 
-**记录能力的底子已经有了**：`worker_dispatches` 表存 `start_options`(JSON)、`effects`(JSON)、`residual_resources`(JSON)、`stage`、`worktree_id`、`agent_terminal_handle`（`db/schema/create-core-tables-sql.ts:144-162`）。也就是说**每次调度的原始参数已经落库**——只是没有任何命令把它们按"路径"呈现出来。这是 L3 成本低的原因。
+**记录能力的底子已经有了**：`worker_dispatches` 表存 `start_options`(JSON)、`effects`(JSON)、`residual_resources`(JSON)、`stage`、`worktree_id`、`agent_terminal_handle`（`db/schema/create-core-tables-sql.ts:154-168`）。也就是说**每次调度的原始参数已经落库**——只是没有任何命令把它们按"路径"呈现出来。这是 L3 成本低的原因。
 
 ### 2.2 缺的
 
@@ -506,11 +506,11 @@ status: dispatched | state: ready | stage: input_accepted | lastFailure: null
 
 机制上这不是偶然。设计里确实有存活信号——`dispatch_contexts.last_heartbeat_at` 加上 `warnStaleDispatches`——但它对这条路径不成立，原因有三层叠加：
 
-1. 心跳由 worker **主动发消息**写入（`src/main/runtime/orchestration/workers/lifecycle/lifecycle-reconciliation.ts:175`），而 supervised 的 TUI worker（opencode / claude）不发心跳，所以 `last_heartbeat_at` 一直是 `null`。本次实测就是 `null`。
+1. 心跳由 worker **主动发消息**写入（`src/main/runtime/orchestration/workers/lifecycle/lifecycle-reconciliation.ts:176`），而 supervised 的 TUI worker（opencode / claude）不发心跳，所以 `last_heartbeat_at` 一直是 `null`。本次实测就是 `null`。
 2. `getStaleDispatches` 的判据是 `last_heartbeat_at IS NULL OR …`，**`null` 直接算过期**——一个健康但不发心跳的长任务，在这条规则下从第一分钟起就是"过期"的。
 3. 就算判据命中，`warnStaleDispatches` 也**只打日志、绝不自动失败**（注释写明：宁可漏报不可误杀）。
 
-以上三层是上游 `a1f7f976710`（Orchestration v3）删改前的形态：该提交删掉了 `warnStaleDispatches` 与 `getStaleDispatches`，现在 `last_heartbeat_at` 只剩写入方（`db/dispatch-context/dispatch-completion.ts:98-107` 的 `recordHeartbeat`），没有任何代码再读它判断过期——第 2、3 层不是"对这条路径不成立"，而是整体不存在了。
+以上三层是上游 `a1f7f976710`（Orchestration v3）删改前的形态：该提交删掉了 `warnStaleDispatches` 与 `getStaleDispatches`，现在 `last_heartbeat_at` 的写入方是 `db/dispatch-context/dispatch-completion.ts:99-107` 的 `recordHeartbeat`，调用点仍包括 `lifecycle-reconciliation.ts:176`。没有任何代码再读它判断过期；`settled-run-retention.ts:16` 和 `dispatch-context-exposure.ts:29` 仍读取该列，但分别用于保留窗口和对外暴露。第 2、3 层不是"对这条路径不成立"，而是整体不存在了。
 
 三层叠起来的结果是：唯一还能用的信号是 `result.terminal.lastOutputAt`——它确实在 `worker-show` 的 JSON 里，但它是**终端字段，不是 dispatch 的存活字段**，没有任何 CLI 汇总它。
 
@@ -622,7 +622,7 @@ MERGE PLAN when placement.base means "landed on" (what the test fixtures emit):
 
 **一条顺带的工程约束**：`orchestration-merge-gate.test.mjs` 曾经 604 有效行，顶破 `.oxlintrc.json` 对 `**/*.mjs` 的 `max-lines: 600`（与缺陷 14 同一堵墙）。分支解析那 4 例拆到新文件 `orchestration-merge-gate-branch.test.mjs`，原文件回到 562 行。**每加一批测试都要先问它会不会把某个文件顶破上限**，因为上限破了之后最省事的动作是豁免，而豁免会把门变成装饰。
 
-**当前门禁**：`config/scripts/orchestration-*.test.mjs` 共 10 个文件 / 143 例全绿；`oxlint config/scripts/ src/main/agent-trust-presets.ts` 无输出；`verify:orchestration-generated-script` PASS；`verify:orchestration-argv-contract` schema 7/7（probe 需 `--live`，未跑）。
+**当前门禁**：`config/scripts/orchestration-*.test.mjs` 共 10 个文件 / 148 例全绿；`oxlint config/scripts/ src/main/agent-launch/trust/agent-trust-presets.ts` 无输出；`verify:orchestration-generated-script` PASS；`verify:orchestration-argv-contract` schema 9/9，未加 `--live` 时退出码为 0（probe 需 `--live`，未跑）。波次屏障读取 `orchestration check --json` 的 `{ ok, result }`：`ok` 为真、`result.messages` 非空，且没有 `timedOut` / `cancelled` / `connectionLost`，才放行下一波。超时回执仍是 `ok: true`，只看 `ok` 会把超时当成已结算。
 
 **这一轮差点重复它自己刚发现的错误。** 上面每个测试文件都验证过"退回原状会红"，但**没人问过"它会不会真被跑"**。自查结果是：会——但我第一次自查时用的命令是错的。
 
@@ -631,7 +631,7 @@ npx vitest run config/scripts/orchestration-*.test.mjs          # 我先报的�
 → 走默认配置，不带那三个 setupFiles，不是 pnpm test 会走的路径
 ```
 
-**接线链（逐段核实）**：`config/vitest.config.ts` 的 `include` 含 `config/scripts/**/*.test.mjs` → `unit-tests.yml:148` 跑**全量清单**（排除项在 config 侧 `config/vitest.config.ts:143`，其中 `config/scripts` 出现 **0** 次），并按 `unit-plan.yml` 的 shard 计划切分（默认 **24** 个 shard）→ 由 `pr.yml:697` 触发。用真实 config 重跑 `npx vitest run --config config/vitest.config.ts config/scripts/orchestration-`，10 文件 / 143 例通过。
+**接线链（逐段核实）**：`UNIT_INCLUDE`（`config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs:11`）含 `config/scripts/**/*.test.mjs`，并由 `config/vitest.config.ts:158` 用作 `include` → `unit-tests.yml:148` 跑**全量清单**（排除项是 `UNIT_EXCLUDE`，定义在 `ci-unit-files.mjs:28`，其中 `config/scripts` 出现 **0** 次；`config/vitest.config.ts:159` 在分片时使用它），并按 `unit-plan.yml` 的 shard 计划切分（默认 **24** 个 shard）→ 由 `pr.yml:697` 触发。用真实 config 重跑 `pnpm test config/scripts/orchestration-*.test.mjs`，10 文件 / 148 例通过。
 
 **但仍有一类门没有接线，必须点名列出来**：
 
@@ -745,7 +745,7 @@ orca orchestration worker-release --dispatch <id> --json
 | 结论                                        | 文件                                                                                            |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | Task 状态机                                 | `src/main/runtime/orchestration/db/lifecycle-transition.ts:68,81`                               |
-| Dispatch 状态机与 `start_options`/`effects` | `src/main/runtime/orchestration/db/schema/create-core-tables-sql.ts:144-162`                    |
+| Dispatch 状态机与 `start_options`/`effects` | `src/main/runtime/orchestration/db/schema/create-core-tables-sql.ts:154-168`                    |
 | stale-base 阈值 20 与 `allow-stale-base`    | `src/main/runtime/orchestration/coordinator/dispatch/coordinator-stale-base-flag.ts:2,5,6`      |
 | stale-base 拒绝派发路径                     | `src/main/runtime/orchestration/coordinator/dispatch/coordinator-task-dispatch.ts:77-85`        |
 | worktree 创建                               | `src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation.ts` |

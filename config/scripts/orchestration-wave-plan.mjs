@@ -581,7 +581,7 @@ export function renderShell(steps) {
           )}`
         )
         lines.push(
-          `if ! node -e 'const j=JSON.parse(process.argv[1]);process.exit(j?.ok ? 0 : 1)' "$${step.dispatchVar}"; then`
+          `if ! node -e 'const j=JSON.parse(process.argv[1]);const r=j?.result;process.exit(j?.ok&&r?.messages?.length&&!r.timedOut&&!r.cancelled&&!r.connectionLost?0:1)' "$${step.dispatchVar}"; then`
         )
         lines.push(
           `  echo "wave ${wave} barrier failed: previous wave did not settle cleanly; stopping before wave ${nextWave}" >&2`

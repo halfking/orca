@@ -252,8 +252,10 @@ process.stdout.write(
 )
 
 // Check 2 — live probe. Opt-in, and never a pass on a runtime that was not consulted.
-let probeResults = []
+let probeResults
+let probeRows
 if (LIVE) {
+  probeResults = []
   const controlFailures = runNegativeControls()
   if (controlFailures.length > 0) {
     process.stderr.write(
@@ -299,6 +301,7 @@ if (LIVE) {
         '(`orca open`) and re-run; pass --allow-unverified only to record the gap.\n'
     )
   }
+  probeRows = probeResults
   probeResults = { bad: bad.length, unknown: unknown.length, unverified: unverified.length }
 } else {
   process.stdout.write(
@@ -347,6 +350,6 @@ writeFileSync(
 process.stdout.write(`detail: ${join(dir, 'result.json')}\n`)
 process.exitCode = argvCheckExitCode({
   schemaBad,
-  probeResults,
+  probeResults: LIVE ? probeRows : undefined,
   allowUnverified: ALLOW_UNVERIFIED
 })

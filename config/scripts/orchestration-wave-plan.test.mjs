@@ -300,6 +300,7 @@ describe('compiling a plan into commands', () => {
     expect(script).toContain('--terminal')
     expect(script).toContain('"$RUN_COORDINATOR"')
     expect(script).toContain('wave 0 barrier failed')
+    expect(script).toContain('r.timedOut')
     expect(script).toContain('exit 1')
   })
 
