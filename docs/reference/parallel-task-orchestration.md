@@ -733,7 +733,7 @@ orca orchestration task-create --spec "<spec>" --deps '[]' --json
 orca orchestration task-list --ready --brief --json  # 唯一事实来源
 orca orchestration worker-start --task <id> --worktree new-child --name <n> \
     --base-branch <ref> --agent codex --model <id> --effort high --json
-orca orchestration check --wait --types "worker_done,escalation,question" --timeout-ms 900000 --terminal <coordinator> --json
+orca orchestration check --wait --types "worker_done,escalation,question" --timeout-ms 3600000 --terminal <coordinator> --json
 orca orchestration worker-list --run <id> --terminal-state reclaimable --json
 orca orchestration gate-create --task <id> --question "<q>" --options '["pass","fail"]' --json
 orca orchestration gate-resolve --gate <id> --choice pass --json

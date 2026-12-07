@@ -51,8 +51,8 @@ describe('claude-apply-provider-preset', () => {
 
   // --- v1–v3 behaviour kept green via the wrapper ---
 
-  it('writes only ANTHROPIC_BASE_URL when no apiKey is supplied (no shell-style ${VAR} literals)', () => {
-    const result = applyClaudeKaixuanPreset('kaixuan-local')
+  it('writes only ANTHROPIC_BASE_URL when no apiKey is supplied (no shell-style ${VAR} literals)', async () => {
+    const result = await applyClaudeKaixuanPreset('kaixuan-local')
     expect(result.error).toBeNull()
     const written = JSON.parse(readFileSync(result.configPath, 'utf-8'))
     expect(written.env.ANTHROPIC_BASE_URL).toBe('http://127.0.0.1:8782')
@@ -60,15 +60,15 @@ describe('claude-apply-provider-preset', () => {
     expect(JSON.stringify(written.env)).not.toContain('${OPENAI_API_KEY}')
   })
 
-  it('writes the literal apiKey as ANTHROPIC_AUTH_TOKEN when supplied', () => {
-    const result = applyClaudeKaixuanPreset('kaixuan-kxpms', { apiKey: 'sk-test-1234' })
+  it('writes the literal apiKey as ANTHROPIC_AUTH_TOKEN when supplied', async () => {
+    const result = await applyClaudeKaixuanPreset('kaixuan-kxpms', { apiKey: 'sk-test-1234' })
     expect(result.error).toBeNull()
     const written = JSON.parse(readFileSync(result.configPath, 'utf-8'))
     expect(written.env.ANTHROPIC_BASE_URL).toBe('https://llm.kxpms.cn')
     expect(written.env.ANTHROPIC_AUTH_TOKEN).toBe('sk-test-1234')
   })
 
-  it('preserves unrelated env keys', () => {
+  it('preserves unrelated env keys', async () => {
     const configDir = join(workingHome, '.claude')
     mkdirSync(configDir, { recursive: true })
     const configPath = join(configDir, 'settings.json')
@@ -76,16 +76,16 @@ describe('claude-apply-provider-preset', () => {
       configPath,
       JSON.stringify({ env: { CUSTOM_KEY: 'kept', OTHER: 'value' } }, null, 2)
     )
-    applyClaudeKaixuanPreset('kaixuan-kxpms')
+    await applyClaudeKaixuanPreset('kaixuan-kxpms')
     const written = JSON.parse(readFileSync(configPath, 'utf-8'))
     expect(written.env.CUSTOM_KEY).toBe('kept')
     expect(written.env.OTHER).toBe('value')
     expect(written.env.ANTHROPIC_BASE_URL).toBe('https://llm.kxpms.cn')
   })
 
-  it('cleans up kaixuan env keys when presetId is null', () => {
-    applyClaudeKaixuanPreset('kaixuan-kxpms')
-    applyClaudeKaixuanPreset(null)
+  it('cleans up kaixuan env keys when presetId is null', async () => {
+    await applyClaudeKaixuanPreset('kaixuan-kxpms')
+    await applyClaudeKaixuanPreset(null)
     const configPath = join(workingHome, '.claude', 'settings.json')
     expect(existsSync(configPath)).toBe(true)
     const written = JSON.parse(readFileSync(configPath, 'utf-8'))
@@ -94,9 +94,9 @@ describe('claude-apply-provider-preset', () => {
     expect(written.env.ANTHROPIC_AUTH_TOKEN).toBeUndefined()
   })
 
-  it('switches cleanly without duplicating state', () => {
-    applyClaudeKaixuanPreset('kaixuan-local')
-    applyClaudeKaixuanPreset('kaixuan-kxpms')
+  it('switches cleanly without duplicating state', async () => {
+    await applyClaudeKaixuanPreset('kaixuan-local')
+    await applyClaudeKaixuanPreset('kaixuan-kxpms')
     const configPath = join(workingHome, '.claude', 'settings.json')
     const written = JSON.parse(readFileSync(configPath, 'utf-8'))
     expect(written.env.ANTHROPIC_BASE_URL).toBe('https://llm.kxpms.cn')
@@ -129,8 +129,8 @@ describe('claude-apply-provider-preset', () => {
 
   // --- v4: custom provider registry ---
 
-  it('applyClaudeProvider writes a custom provider baseUrl without disturbing built-ins', () => {
-    const result = applyClaudeProvider(GLM_PROVIDER)
+  it('applyClaudeProvider writes a custom provider baseUrl without disturbing built-ins', async () => {
+    const result = await applyClaudeProvider(GLM_PROVIDER)
     expect(result.error).toBeNull()
     expect(result.providerId).toBe('glm-5.2')
     const written = JSON.parse(readFileSync(result.configPath, 'utf-8'))
@@ -138,24 +138,24 @@ describe('claude-apply-provider-preset', () => {
     expect(written.env.ANTHROPIC_AUTH_TOKEN).toBeUndefined()
   })
 
-  it('applyClaudeProvider with apiKey embeds the literal token verbatim', () => {
-    const result = applyClaudeProvider(GLM_PROVIDER, { apiKey: 'glm-secret-1234' })
+  it('applyClaudeProvider with apiKey embeds the literal token verbatim', async () => {
+    const result = await applyClaudeProvider(GLM_PROVIDER, { apiKey: 'glm-secret-1234' })
     expect(result.error).toBeNull()
     const written = JSON.parse(readFileSync(result.configPath, 'utf-8'))
     expect(written.env.ANTHROPIC_AUTH_TOKEN).toBe('glm-secret-1234')
     expect(written.env.ANTHROPIC_BASE_URL).toBe('https://api.z.ai/api/coding/paas/v4')
   })
 
-  it('switching from a built-in to a custom provider rewrites ANTHROPIC_BASE_URL cleanly', () => {
-    applyClaudeKaixuanPreset('kaixuan-local')
-    applyClaudeProvider(GLM_PROVIDER)
+  it('switching from a built-in to a custom provider rewrites ANTHROPIC_BASE_URL cleanly', async () => {
+    await applyClaudeKaixuanPreset('kaixuan-local')
+    await applyClaudeProvider(GLM_PROVIDER)
     const written = JSON.parse(readFileSync(join(workingHome, '.claude', 'settings.json'), 'utf-8'))
     expect(written.env.ANTHROPIC_BASE_URL).toBe('https://api.z.ai/api/coding/paas/v4')
   })
 
-  it('clears the env block when provider=null after applying a custom provider', () => {
-    applyClaudeProvider(GLM_PROVIDER, { apiKey: 'will-be-cleared' })
-    applyClaudeProvider(null)
+  it('clears the env block when provider=null after applying a custom provider', async () => {
+    await applyClaudeProvider(GLM_PROVIDER, { apiKey: 'will-be-cleared' })
+    await applyClaudeProvider(null)
     const written = JSON.parse(readFileSync(join(workingHome, '.claude', 'settings.json'), 'utf-8'))
     expect(written.env.ANTHROPIC_BASE_URL).toBeUndefined()
     expect(written.env.ANTHROPIC_AUTH_TOKEN).toBeUndefined()

@@ -3,7 +3,7 @@
 // Why split out: the parent accounts-pane-kaixuan-section.tsx stays under the 400-line max-lines ratchet (AGENTS.md forbids max-lines disables). The custom-provider UI is the largest user-facing piece added in v4 of the kaixuan preset feature, so keeping it here lets both files stay focused on one responsibility — main section = built-in presets + per-agent cards; this file = user-editable registry + editor dialog.
 import { useCallback, useState } from 'react'
 import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../ui/button'
 import { Label } from '../ui/label'
 import { Badge } from '../ui/badge'
@@ -30,14 +30,15 @@ export function CustomProvidersSection({
   onEdit: (provider: ProviderPresetDefinition) => void
   onDelete: (id: string) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <SearchableSetting
-      title={translate(
+      title={t(
         'auto.components.settings.AccountsPane.kaixuanCustomTitle',
         'Custom providers ({{count}})',
         { count: customProviders.length }
       )}
-      description={translate(
+      description={t(
         'auto.components.settings.AccountsPane.kaixuanCustomDescription',
         "Register any OpenAI-compatible endpoint (GLM, Kimi, Groq, in-house gateway). Each entry exposes per-agent base URLs so Codex and OpenCode speak OpenAI Responses while ClaudeCode talks Anthropic /v1/messages — pick whichever the upstream supports and leave the rest blank. The Apply buttons live in each agent card above; clicking a custom provider there writes the matching entry to the agent's system config."
       )}
@@ -46,19 +47,16 @@ export function CustomProvidersSection({
     >
       <div className="flex items-center justify-between gap-2">
         <Label>
-          {translate(
-            'auto.components.settings.AccountsPane.kaixuanCustomListLabel',
-            'Custom registry'
-          )}
+          {t('auto.components.settings.AccountsPane.kaixuanCustomListLabel', 'Custom registry')}
         </Label>
         <Button variant="outline" size="xs" onClick={onAddNew}>
           <Plus className="size-3" />
-          {translate('auto.components.settings.AccountsPane.kaixuanCustomAdd', 'Add provider')}
+          {t('auto.components.settings.AccountsPane.kaixuanCustomAdd', 'Add provider')}
         </Button>
       </div>
       {customProviders.length === 0 ? (
         <p className="text-xs text-muted-foreground">
-          {translate(
+          {t(
             'auto.components.settings.AccountsPane.kaixuanCustomEmpty',
             'No custom providers yet. Click Add provider to register a base URL — useful for in-house LLM gateways that speak the OpenAI Responses or Anthropic /v1/messages protocol.'
           )}
@@ -82,15 +80,12 @@ export function CustomProvidersSection({
                     </code>
                     {codexActive ? (
                       <Badge variant="secondary">
-                        {translate(
-                          'auto.components.settings.AccountsPane.kaixuanAgentCodex',
-                          'Codex'
-                        )}
+                        {t('auto.components.settings.AccountsPane.kaixuanAgentCodex', 'Codex')}
                       </Badge>
                     ) : null}
                     {claudeActive ? (
                       <Badge variant="secondary">
-                        {translate(
+                        {t(
                           'auto.components.settings.AccountsPane.kaixuanAgentClaude',
                           'ClaudeCode'
                         )}
@@ -98,7 +93,7 @@ export function CustomProvidersSection({
                     ) : null}
                     {opencodeActive ? (
                       <Badge variant="secondary">
-                        {translate(
+                        {t(
                           'auto.components.settings.AccountsPane.kaixuanAgentOpencode',
                           'OpenCode'
                         )}
@@ -112,7 +107,7 @@ export function CustomProvidersSection({
                     variant="ghost"
                     size="xs"
                     onClick={() => onEdit(provider)}
-                    aria-label={translate(
+                    aria-label={t(
                       'auto.components.settings.AccountsPane.kaixuanCustomEdit',
                       'Edit {{provider}}',
                       { provider: provider.label }
@@ -124,7 +119,7 @@ export function CustomProvidersSection({
                     variant="ghost"
                     size="xs"
                     onClick={() => onDelete(provider.id)}
-                    aria-label={translate(
+                    aria-label={t(
                       'auto.components.settings.AccountsPane.kaixuanCustomDelete',
                       'Delete {{provider}}',
                       { provider: provider.label }
@@ -155,6 +150,7 @@ export function ProviderEditorDialog({
   onSubmit,
   onCancel
 }: ProviderEditorDialogProps): React.JSX.Element {
+  const t = useTranslate()
   const isEdit = initial !== null
   const [id, setId] = useState<string>(initial?.id ?? '')
   const [label, setLabel] = useState<string>(initial?.label ?? '')
@@ -224,21 +220,21 @@ export function ProviderEditorDialog({
     <div
       className="rounded-md border border-border/60 bg-muted/20 p-3"
       role="dialog"
-      aria-label={translate(
+      aria-label={t(
         'auto.components.settings.AccountsPane.kaixuanCustomDialogTitle',
         isEdit ? 'Edit custom provider' : 'Add custom provider'
       )}
     >
       <div className="mb-2 flex items-center justify-between">
         <h4 className="text-sm font-semibold">
-          {translate(
+          {t(
             'auto.components.settings.AccountsPane.kaixuanCustomDialogTitle',
             isEdit ? 'Edit custom provider' : 'Add custom provider'
           )}
         </h4>
         <div className="flex gap-2">
           <Button variant="ghost" size="xs" onClick={onCancel} disabled={submitting}>
-            {translate('auto.components.settings.AccountsPane.kaixuanCustomCancel', 'Cancel')}
+            {t('auto.components.settings.AccountsPane.kaixuanCustomCancel', 'Cancel')}
           </Button>
           <Button
             variant="outline"
@@ -247,16 +243,13 @@ export function ProviderEditorDialog({
             disabled={submitting}
           >
             {submitting ? <Loader2 className="size-3 animate-spin" /> : null}
-            {translate(
-              'auto.components.settings.AccountsPane.kaixuanCustomSave',
-              isEdit ? 'Save' : 'Add'
-            )}
+            {t('auto.components.settings.AccountsPane.kaixuanCustomSave', isEdit ? 'Save' : 'Add')}
           </Button>
         </div>
       </div>
       <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
         <FieldRow
-          label={translate(
+          label={t(
             'auto.components.settings.AccountsPane.kaixuanCustomFieldId',
             'ID (used as config key)'
           )}
@@ -264,7 +257,7 @@ export function ProviderEditorDialog({
           <Input
             value={id}
             onChange={(e) => setId(e.target.value)}
-            placeholder={translate(
+            placeholder={t(
               'auto.components.settings.AccountsPane.kaixuanCustomPlaceholderId',
               'glm-5.2'
             )}
@@ -274,7 +267,7 @@ export function ProviderEditorDialog({
           />
         </FieldRow>
         <FieldRow
-          label={translate(
+          label={t(
             'auto.components.settings.AccountsPane.kaixuanCustomFieldLabel',
             'Display label'
           )}
@@ -282,7 +275,7 @@ export function ProviderEditorDialog({
           <Input
             value={label}
             onChange={(e) => setLabel(e.target.value)}
-            placeholder={translate(
+            placeholder={t(
               'auto.components.settings.AccountsPane.kaixuanCustomPlaceholderLabel',
               'GLM 5.2 (Z.AI)'
             )}
@@ -290,7 +283,7 @@ export function ProviderEditorDialog({
           />
         </FieldRow>
         <FieldRow
-          label={translate(
+          label={t(
             'auto.components.settings.AccountsPane.kaixuanCustomFieldCodexBaseUrl',
             'Codex base URL'
           )}
@@ -298,7 +291,7 @@ export function ProviderEditorDialog({
           <Input
             value={codexBaseUrl}
             onChange={(e) => setCodexBaseUrl(e.target.value)}
-            placeholder={translate(
+            placeholder={t(
               'auto.components.settings.AccountsPane.kaixuanCustomPlaceholderCodexUrl',
               'https://api.z.ai/api/coding/paas/v4'
             )}
@@ -307,7 +300,7 @@ export function ProviderEditorDialog({
           />
         </FieldRow>
         <FieldRow
-          label={translate(
+          label={t(
             'auto.components.settings.AccountsPane.kaixuanCustomFieldClaudeBaseUrl',
             'ClaudeCode base URL (Anthropic protocol)'
           )}
@@ -315,7 +308,7 @@ export function ProviderEditorDialog({
           <Input
             value={claudeBaseUrl}
             onChange={(e) => setClaudeBaseUrl(e.target.value)}
-            placeholder={translate(
+            placeholder={t(
               'auto.components.settings.AccountsPane.kaixuanCustomPlaceholderClaudeUrl',
               'https://api.z.ai/api/anthropic'
             )}
@@ -324,7 +317,7 @@ export function ProviderEditorDialog({
           />
         </FieldRow>
         <FieldRow
-          label={translate(
+          label={t(
             'auto.components.settings.AccountsPane.kaixuanCustomFieldOpencodeBaseUrl',
             'OpenCode base URL'
           )}
@@ -332,7 +325,7 @@ export function ProviderEditorDialog({
           <Input
             value={opencodeBaseUrl}
             onChange={(e) => setOpencodeBaseUrl(e.target.value)}
-            placeholder={translate(
+            placeholder={t(
               'auto.components.settings.AccountsPane.kaixuanCustomPlaceholderOpencodeUrl',
               'https://api.z.ai/api/coding/paas/v4'
             )}
@@ -341,7 +334,7 @@ export function ProviderEditorDialog({
           />
         </FieldRow>
         <FieldRow
-          label={translate(
+          label={t(
             'auto.components.settings.AccountsPane.kaixuanCustomFieldOpencodeModels',
             'OpenCode model IDs (comma-separated)'
           )}
@@ -349,7 +342,7 @@ export function ProviderEditorDialog({
           <Input
             value={opencodeModelIdsText}
             onChange={(e) => setOpencodeModelIdsText(e.target.value)}
-            placeholder={translate(
+            placeholder={t(
               'auto.components.settings.AccountsPane.kaixuanCustomPlaceholderOpencodeModel',
               'glm-5.2'
             )}
@@ -358,7 +351,7 @@ export function ProviderEditorDialog({
           />
         </FieldRow>
         <FieldRow
-          label={translate(
+          label={t(
             'auto.components.settings.AccountsPane.kaixuanCustomFieldEnvKeyName',
             'Env key (token source)'
           )}
@@ -366,7 +359,7 @@ export function ProviderEditorDialog({
           <Input
             value={envKeyName}
             onChange={(e) => setEnvKeyName(e.target.value)}
-            placeholder={translate(
+            placeholder={t(
               'auto.components.settings.AccountsPane.kaixuanCustomPlaceholderEnvKey',
               'OPENAI_API_KEY'
             )}
@@ -376,7 +369,7 @@ export function ProviderEditorDialog({
         </FieldRow>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">
-        {translate(
+        {t(
           'auto.components.settings.AccountsPane.kaixuanCustomDialogFootnote',
           "Codex base URL is mandatory; ClaudeCode and OpenCode fall back to it when left blank. The Apply buttons above write the matching entry into each agent's system config — Codex needs requires_openai_auth = false (handled automatically) and OpenCode needs at least one model id."
         )}

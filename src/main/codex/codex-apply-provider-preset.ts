@@ -20,7 +20,7 @@
 // shell that spawns the codex worker; when the caller passes an explicit key we
 // additionally emit `experimental_bearer_token`, the documented field for a
 // direct bearer token (see Codex "Configuration Reference — model_providers").
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getSystemCodexHomePath } from './configuration/homes/codex-home-paths'
 import {
@@ -222,17 +222,17 @@ export function readActiveCodexProvider(
  * ones written by a previous (different) provider — without touching user-owned
  * provider entries.
  */
-export function applyCodexProvider(
+export async function applyCodexProvider(
   provider: ProviderPresetDefinition | null,
   knownIds: ReadonlySet<string>,
   options?: { apiKey?: string | null }
-): CodexApplyResult {
+): Promise<CodexApplyResult> {
   const configPath = join(getSystemCodexHomePath(), 'config.toml')
   try {
-    mkdirSync(dirname(configPath), { recursive: true })
+    await mkdir(dirname(configPath), { recursive: true })
     let current = ''
     try {
-      current = readFileSync(configPath, 'utf-8')
+      current = await readFile(configPath, 'utf-8')
     } catch {
       current = ''
     }
@@ -249,7 +249,7 @@ export function applyCodexProvider(
         error: null
       }
     }
-    writeFileSync(configPath, next, 'utf-8')
+    await writeFile(configPath, next, 'utf-8')
     return {
       agentId: 'codex',
       configPath,
@@ -281,7 +281,7 @@ function escapeTomlBasicString(value: string): string {
 export function applyCodexKaixuanPreset(
   presetId: KaixuanPresetId | null,
   options?: { apiKey?: string | null }
-): CodexApplyResult {
+): Promise<CodexApplyResult> {
   const provider = presetId === null ? null : KAIXUAN_PRESETS[presetId]
   return applyCodexProvider(provider, BUILT_IN_PROVIDER_IDS_FALLBACK, options)
 }

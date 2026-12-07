@@ -8,7 +8,7 @@
 // settingsLoadError message and api availability change — so it cleanly
 // separates the "shell" from the stateful apply logic.
 import { AlertTriangle } from 'lucide-react'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../ui/button'
 import { Label } from '../ui/label'
 import { Input } from '../ui/input'
@@ -27,17 +27,15 @@ export function AccountsPaneKaixuanHeader({
   onApiKeyChange: (value: string) => void
   onApiKeyClear: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <>
       <div className="space-y-1">
         <h3 className="text-sm font-semibold">
-          {translate(
-            'auto.components.settings.AccountsPane.kaixuanTitle',
-            'Kaixuan provider preset'
-          )}
+          {t('auto.components.settings.AccountsPane.kaixuanTitle', 'Kaixuan provider preset')}
         </h3>
         <p className="text-xs text-muted-foreground">
-          {translate(
+          {t(
             'auto.components.settings.AccountsPane.kaixuanDescription',
             'Switch the active model provider for Codex, ClaudeCode, and OpenCode to one of the two Kaixuan gateways (local http://127.0.0.1:8782 or remote https://llm.kxpms.cn), or to a custom OpenAI-compatible provider you register below. Endpoints live in ~/.codex/config.toml, ~/.claude/settings.json, and ~/.config/opencode/opencode.json respectively; nothing leaves this device. Apply restarts the next CLI session — already-running workers keep using their existing config until they exit.'
           )}
@@ -47,7 +45,7 @@ export function AccountsPaneKaixuanHeader({
       <div className="flex items-start gap-2 rounded-md border border-annotation-highlight/40 bg-annotation-highlight/5 px-3 py-2 text-xs text-secondary">
         <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
         <span>
-          {translate(
+          {t(
             'auto.components.settings.AccountsPane.kaixuanCaveat',
             "Read before enabling. Both gateways were verified end-to-end against the real CLIs on 2026-09-28: Codex and OpenCode over the OpenAI Responses route, ClaudeCode over the Anthropic /v1/messages route. Codex needs requires_openai_auth = false — with it true, a host logged in via ChatGPT routes the request through the OpenAI auth flow and fails 401. ClaudeCode reads ANTHROPIC_AUTH_TOKEN literally from settings.json (no ${VAR} expansion), so the key must be supplied above. Apply takes effect on the next CLI session; running workers keep their existing config until they exit. Custom providers share the same write paths; if the upstream does not expose the protocol the agent speaks, runtime calls will fail with the gateway's own error."
           )}
@@ -58,7 +56,7 @@ export function AccountsPaneKaixuanHeader({
         <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive dark:bg-destructive/10">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
           <span>
-            {translate(
+            {t(
               'auto.components.settings.AccountsPane.kaixuanApiUnavailable',
               'The provider-preset bridge is not exposed in this build. Reinstall Orca after the next release ships.'
             )}
@@ -70,7 +68,7 @@ export function AccountsPaneKaixuanHeader({
         <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive dark:bg-destructive/10">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
           <span>
-            {translate(
+            {t(
               'auto.components.settings.AccountsPane.kaixuanSettingsLoadError',
               'Failed to load or save the custom-provider registry: {{error}}. Other settings may still apply; the registry is read-only this session.',
               { error: settingsLoadError }
@@ -80,11 +78,11 @@ export function AccountsPaneKaixuanHeader({
       ) : null}
 
       <SearchableSetting
-        title={translate(
+        title={t(
           'auto.components.settings.AccountsPane.kaixuanApiKeyTitle',
           'Inline API key (ClaudeCode / OpenCode)'
         )}
-        description={translate(
+        description={t(
           'auto.components.settings.AccountsPane.kaixuanApiKeyDescription',
           'literal token is written in plain text; restrict file permissions or export the shell env var instead'
         )}
@@ -92,7 +90,7 @@ export function AccountsPaneKaixuanHeader({
         className="space-y-2"
       >
         <Label htmlFor="kaixuan-api-key">
-          {translate('auto.components.settings.AccountsPane.kaixuanApiKeyLabel', 'Inline API key')}
+          {t('auto.components.settings.AccountsPane.kaixuanApiKeyLabel', 'Inline API key')}
         </Label>
         <div className="flex gap-2">
           <Input
@@ -100,7 +98,7 @@ export function AccountsPaneKaixuanHeader({
             type="password"
             value={apiKeyDraft}
             onChange={(e) => onApiKeyChange(e.target.value)}
-            placeholder={translate(
+            placeholder={t(
               'auto.components.settings.AccountsPane.kaixuanApiKeyPlaceholder',
               'sk-…'
             )}
@@ -109,7 +107,7 @@ export function AccountsPaneKaixuanHeader({
           />
           {apiKeyDraft.length > 0 ? (
             <Button variant="ghost" size="xs" onClick={onApiKeyClear} className="h-7 shrink-0">
-              {translate('auto.components.settings.AccountsPane.kaixuanApiKeyClear', 'Clear')}
+              {t('auto.components.settings.AccountsPane.kaixuanApiKeyClear', 'Clear')}
             </Button>
           ) : null}
         </div>

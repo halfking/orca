@@ -2815,8 +2815,7 @@
           "opencode2_label": "OpenCode 2",
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
-          "jcode_label": "Jcode",
-          "minimax_code_label": "MiniMax Code"
+          "jcode_label": "Jcode"
         },
         "skill": {
           "cli": {

@@ -49,9 +49,9 @@ describe('codex-apply-provider-preset', () => {
 
   // --- v1–v3 behaviour kept green for the existing wrapper ---
 
-  it('writes a model_provider + [model_providers.kaixuan-local] table on apply', () => {
+  it('writes a model_provider + [model_providers.kaixuan-local] table on apply', async () => {
     const configPath = join(workingHome, 'config.toml')
-    const result = applyCodexKaixuanPreset('kaixuan-local')
+    const result = await applyCodexKaixuanPreset('kaixuan-local')
     expect(result.error).toBeNull()
     expect(result.providerId).toBe('kaixuan-local')
     expect(result.configPath).toBe(configPath)
@@ -62,7 +62,7 @@ describe('codex-apply-provider-preset', () => {
     expect(written).toContain('wire_api = "responses"')
   })
 
-  it('preserves unrelated top-level keys and tables in the source config', () => {
+  it('preserves unrelated top-level keys and tables in the source config', async () => {
     const configPath = join(workingHome, 'config.toml')
     writeFileSync(
       configPath,
@@ -77,7 +77,7 @@ describe('codex-apply-provider-preset', () => {
         'config_file = "reviewer.toml"'
       ].join('\n')
     )
-    applyCodexKaixuanPreset('kaixuan-kxpms')
+    await applyCodexKaixuanPreset('kaixuan-kxpms')
     const written = readFileSync(configPath, 'utf-8')
     expect(written).toContain('theme = "dark"')
     expect(written).toContain('[model_providers.openai]')
@@ -89,20 +89,20 @@ describe('codex-apply-provider-preset', () => {
     expect(written).toContain('base_url = "https://llm.kxpms.cn/v1"')
   })
 
-  it('switches cleanly between presets (no duplicate blocks)', () => {
+  it('switches cleanly between presets (no duplicate blocks)', async () => {
     const configPath = join(workingHome, 'config.toml')
-    applyCodexKaixuanPreset('kaixuan-local')
-    applyCodexKaixuanPreset('kaixuan-kxpms')
+    await applyCodexKaixuanPreset('kaixuan-local')
+    await applyCodexKaixuanPreset('kaixuan-kxpms')
     const written = readFileSync(configPath, 'utf-8')
     expect((written.match(/\[model_providers\."kaixuan-/g) ?? []).length).toBe(1)
     expect(written).toContain('[model_providers."kaixuan-kxpms"]')
     expect(written).not.toContain('[model_providers."kaixuan-local"]')
   })
 
-  it('removes all kaixuan artifacts when presetId is null', () => {
+  it('removes all kaixuan artifacts when presetId is null', async () => {
     const configPath = join(workingHome, 'config.toml')
-    applyCodexKaixuanPreset('kaixuan-local')
-    const result = applyCodexKaixuanPreset(null)
+    await applyCodexKaixuanPreset('kaixuan-local')
+    const result = await applyCodexKaixuanPreset(null)
     expect(result.error).toBeNull()
     const written = readFileSync(configPath, 'utf-8')
     expect(written).not.toContain('kaixuan-local')
@@ -136,52 +136,52 @@ describe('codex-apply-provider-preset', () => {
   // These lock the exact shapes that were wrong before, so a future edit cannot
   // silently reintroduce a config Codex accepts-but-cannot-authenticate.
 
-  it('sets requires_openai_auth = false so Codex does not hijack ChatGPT OAuth', () => {
-    applyCodexKaixuanPreset('kaixuan-kxpms')
+  it('sets requires_openai_auth = false so Codex does not hijack ChatGPT OAuth', async () => {
+    await applyCodexKaixuanPreset('kaixuan-kxpms')
     const written = readFileSync(join(workingHome, 'config.toml'), 'utf-8')
     expect(written).toContain('requires_openai_auth = false')
     expect(written).not.toContain('requires_openai_auth = true')
   })
 
-  it('embeds the caller-supplied key as experimental_bearer_token, never as api_key', () => {
-    applyCodexKaixuanPreset('kaixuan-kxpms', { apiKey: 'sk-test-token' })
+  it('embeds the caller-supplied key as experimental_bearer_token, never as api_key', async () => {
+    await applyCodexKaixuanPreset('kaixuan-kxpms', { apiKey: 'sk-test-token' })
     const written = readFileSync(join(workingHome, 'config.toml'), 'utf-8')
     expect(written).toContain('experimental_bearer_token = "sk-test-token"')
     expect(written).not.toMatch(/^api_key\s*=/m)
   })
 
-  it('drops a previously embedded token when switching presets or clearing', () => {
+  it('drops a previously embedded token when switching presets or clearing', async () => {
     const configPath = join(workingHome, 'config.toml')
-    applyCodexKaixuanPreset('kaixuan-local', { apiKey: 'sk-local-secret' })
-    applyCodexKaixuanPreset('kaixuan-kxpms', { apiKey: 'sk-kxpms-secret' })
+    await applyCodexKaixuanPreset('kaixuan-local', { apiKey: 'sk-local-secret' })
+    await applyCodexKaixuanPreset('kaixuan-kxpms', { apiKey: 'sk-kxpms-secret' })
     let written = readFileSync(configPath, 'utf-8')
     expect(written).toContain('experimental_bearer_token = "sk-kxpms-secret"')
     expect(written).not.toContain('sk-local-secret')
-    applyCodexKaixuanPreset(null)
+    await applyCodexKaixuanPreset(null)
     written = readFileSync(configPath, 'utf-8')
     expect(written).not.toContain('experimental_bearer_token')
     expect(written).not.toContain('sk-kxpms-secret')
   })
 
-  it('escapes TOML-special characters in an embedded bearer token', () => {
-    applyCodexKaixuanPreset('kaixuan-kxpms', { apiKey: 'sk-a"b\\c' })
+  it('escapes TOML-special characters in an embedded bearer token', async () => {
+    await applyCodexKaixuanPreset('kaixuan-kxpms', { apiKey: 'sk-a"b\\c' })
     const written = readFileSync(join(workingHome, 'config.toml'), 'utf-8')
     expect(written).toContain('experimental_bearer_token = "sk-a\\"b\\\\c"')
   })
 
-  it('never emits env_key alongside an inline token (codex aborts on the missing var)', () => {
+  it('never emits env_key alongside an inline token (codex aborts on the missing var)', async () => {
     // Why: verified against codex-cli 0.158.0 on 2026-09-28 against the live
     // gateway. A table with BOTH fields aborts with
     // "ERROR: Missing environment variable: `OPENAI_API_KEY`" — codex resolves
     // env_key first and never reaches experimental_bearer_token. Emitting both
     // therefore silently discards the key the user just typed in.
-    applyCodexKaixuanPreset('kaixuan-kxpms', { apiKey: 'sk-test-token' })
+    await applyCodexKaixuanPreset('kaixuan-kxpms', { apiKey: 'sk-test-token' })
     const withKey = readFileSync(join(workingHome, 'config.toml'), 'utf-8')
     expect(withKey).toContain('experimental_bearer_token = "sk-test-token"')
     expect(withKey).not.toContain('env_key')
 
     // With no inline token, env_key is the only auth path and must be present.
-    applyCodexKaixuanPreset('kaixuan-kxpms')
+    await applyCodexKaixuanPreset('kaixuan-kxpms')
     const withoutKey = readFileSync(join(workingHome, 'config.toml'), 'utf-8')
     expect(withoutKey).toContain('env_key = "OPENAI_API_KEY"')
     expect(withoutKey).not.toContain('experimental_bearer_token')
@@ -189,9 +189,9 @@ describe('codex-apply-provider-preset', () => {
 
   // --- v4: custom provider registry ---
 
-  it('applyCodexProvider writes a custom provider table without disturbing built-ins', () => {
+  it('applyCodexProvider writes a custom provider table without disturbing built-ins', async () => {
     const configPath = join(workingHome, 'config.toml')
-    const result = applyCodexProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
+    const result = await applyCodexProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
     expect(result.error).toBeNull()
     expect(result.providerId).toBe('glm-5.2')
     const written = readFileSync(configPath, 'utf-8')
@@ -202,9 +202,9 @@ describe('codex-apply-provider-preset', () => {
     expect(written).not.toContain('[model_providers."kaixuan-')
   })
 
-  it('switching from built-in to custom removes the built-in table and replaces it', () => {
-    applyCodexKaixuanPreset('kaixuan-local')
-    applyCodexProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
+  it('switching from built-in to custom removes the built-in table and replaces it', async () => {
+    await applyCodexKaixuanPreset('kaixuan-local')
+    await applyCodexProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
     const written = readFileSync(join(workingHome, 'config.toml'), 'utf-8')
     expect(written).toContain('model_provider = "glm-5.2"')
     expect(written).toContain('[model_providers."glm-5.2"]')
@@ -212,7 +212,7 @@ describe('codex-apply-provider-preset', () => {
     expect(written).not.toMatch(/^model_provider\s*=\s*"kaixuan-/m)
   })
 
-  it('switching from one custom provider to another replaces only that one', () => {
+  it('switching from one custom provider to another replaces only that one', async () => {
     const kimiProvider: ProviderPresetDefinition = {
       ...GLM_PROVIDER,
       id: 'kimi-k2',
@@ -222,8 +222,8 @@ describe('codex-apply-provider-preset', () => {
       codexBaseUrl: 'https://api.moonshot.cn/v1'
     }
     const registry = new Set<string>(['glm-5.2', 'kimi-k2'])
-    applyCodexProvider(GLM_PROVIDER, registry)
-    applyCodexProvider(kimiProvider, registry)
+    await applyCodexProvider(GLM_PROVIDER, registry)
+    await applyCodexProvider(kimiProvider, registry)
     const written = readFileSync(join(workingHome, 'config.toml'), 'utf-8')
     expect(written).toContain('model_provider = "kimi-k2"')
     expect(written).toContain('[model_providers."kimi-k2"]')
@@ -248,11 +248,11 @@ describe('codex-apply-provider-preset', () => {
     expect(twice).toBe(once)
   })
 
-  it('clears both built-in and custom artifacts when provider=null', () => {
+  it('clears both built-in and custom artifacts when provider=null', async () => {
     const configPath = join(workingHome, 'config.toml')
-    applyCodexKaixuanPreset('kaixuan-local')
-    applyCodexProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
-    const result = applyCodexProvider(null, KNOWN_BUILT_IN_AND_GLM)
+    await applyCodexKaixuanPreset('kaixuan-local')
+    await applyCodexProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
+    const result = await applyCodexProvider(null, KNOWN_BUILT_IN_AND_GLM)
     expect(result.providerId).toBeNull()
     const written = readFileSync(configPath, 'utf-8')
     expect(written).not.toContain('[model_providers."glm-5.2"]')
@@ -260,9 +260,9 @@ describe('codex-apply-provider-preset', () => {
     expect(written).not.toMatch(/^model_provider\s*=\s*"(glm|kaixuan)-/m)
   })
 
-  it('still uses KAIXUAN_PRESETS values for the wrapper path (smoke)', () => {
+  it('still uses KAIXUAN_PRESETS values for the wrapper path (smoke)', async () => {
     const beforeApply = KAIXUAN_PRESETS['kaixuan-local']
-    applyCodexKaixuanPreset('kaixuan-local')
+    await applyCodexKaixuanPreset('kaixuan-local')
     const written = readFileSync(join(workingHome, 'config.toml'), 'utf-8')
     expect(written).toContain(`base_url = "${beforeApply.codexBaseUrl}"`)
   })

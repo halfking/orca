@@ -26,7 +26,7 @@
 //  * Codex uses [model_providers.X] + top-level model_provider; the OpenCode CLI
 //    reads provider.<id>.options.{baseURL,apiKey} per opencode.ai/docs/providers.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   KAIXUAN_PRESETS,
   type ProviderPresetAgentId,
@@ -67,6 +67,7 @@ export function renderKaixuanAccountsSection(): React.JSX.Element {
 }
 
 function KaixuanAccountsSection(): React.JSX.Element {
+  const t = useTranslate()
   const api = readWindowApi()
   const settingsApi = readSettingsApi()
   const [codex, setCodex] = useState<AgentCardState>(initialAgentState)
@@ -314,7 +315,7 @@ function KaixuanAccountsSection(): React.JSX.Element {
 
       <AgentPresetCard
         agentId="codex"
-        agentLabel={translate('auto.components.settings.AccountsPane.kaixuanAgentCodex', 'Codex')}
+        agentLabel={t('auto.components.settings.AccountsPane.kaixuanAgentCodex', 'Codex')}
         state={codex}
         knownProviders={knownProviders}
         customProviders={customProviders}
@@ -322,30 +323,24 @@ function KaixuanAccountsSection(): React.JSX.Element {
       />
       <AgentPresetCard
         agentId="claude"
-        agentLabel={translate(
-          'auto.components.settings.AccountsPane.kaixuanAgentClaude',
-          'ClaudeCode'
-        )}
+        agentLabel={t('auto.components.settings.AccountsPane.kaixuanAgentClaude', 'ClaudeCode')}
         state={claude}
         knownProviders={knownProviders}
         customProviders={customProviders}
         onApply={(provider) => applyProvider('claude', provider, setClaude)}
-        caveat={translate(
+        caveat={t(
           'auto.components.settings.AccountsPane.kaixuanAgentClaudeCaveat',
           'Writes ANTHROPIC_BASE_URL into ~/.claude/settings.json. Verified live against claude 2.1.90 on 2026-09-28 — the gateway answers /v1/messages and a real -p run completed. Provide the inline API key above to also embed ANTHROPIC_AUTH_TOKEN; settings.json does not expand ${VAR}, so the token is sent literally.'
         )}
       />
       <AgentPresetCard
         agentId="opencode"
-        agentLabel={translate(
-          'auto.components.settings.AccountsPane.kaixuanAgentOpencode',
-          'OpenCode'
-        )}
+        agentLabel={t('auto.components.settings.AccountsPane.kaixuanAgentOpencode', 'OpenCode')}
         state={openCode}
         knownProviders={knownProviders}
         customProviders={customProviders}
         onApply={(provider) => applyProvider('opencode', provider, setOpenCode)}
-        caveat={translate(
+        caveat={t(
           'auto.components.settings.AccountsPane.kaixuanAgentOpencodeCaveat',
           'Writes provider.<id> with options.baseURL + options.apiKey plus a models map. OpenCode ignores a provider entry with no models map (it reports "Provider not found"), so the map is required. OpenCode uses {env:OPENAI_API_KEY} when the inline key is blank — make sure the shell running opencode has it exported.'
         )}

@@ -10,7 +10,7 @@
 //
 // Schema 参考 opencode.ai/docs/providers: 每个 provider 条目里 baseURL / apiKey
 // 必须放在 options 子对象下，不是顶级 — 否则 OpenCode 不会读。
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   KAIXUAN_PRESETS,
@@ -122,25 +122,30 @@ export function readActiveOpenCodeProvider(
  *  alongside theme / model / mcp / permission / agents / instructions — the
  *  same fail-closed guard above therefore applies to it as well.
  */
-export function applyOpenCodeProvider(
+export async function applyOpenCodeProvider(
   provider: ProviderPresetDefinition | null,
   knownIds: ReadonlySet<string>,
   options?: { apiKey?: string | null; environment?: NodeJS.ProcessEnv }
-): OpenCodeApplyResult {
+): Promise<OpenCodeApplyResult> {
   const configDir = resolveOpenCodeConfigDirectory(options?.environment ?? process.env)
   const configPath = join(configDir, 'opencode.json')
   try {
-    mkdirSync(dirname(configPath), { recursive: true })
+    await mkdir(dirname(configPath), { recursive: true })
     let current: unknown = {}
-    if (existsSync(configPath)) {
-      const raw = readFileSync(configPath, 'utf-8')
+    let raw: string | null = null
+    try {
+      raw = await readFile(configPath, 'utf-8')
+    } catch {
+      raw = null
+    }
+    if (raw !== null) {
       try {
         current = JSON.parse(raw)
       } catch (error) {
         // Why fail closed: this file holds every OpenCode setting the user owns
         // (theme, model, mcp servers, permissions, agents, instructions). If it
         // does not parse we cannot merge into it, and the old behaviour —
-        // `current = {}` then writeFileSync — silently replaced the whole file
+        // `current = {}` then writeFile — silently replaced the whole file
         // with a bare `{ provider: ... }`, destroying all of it with no error
         // surfaced. Refuse the write and let the user repair the file; the
         // Codex path never had this hazard because it rewrites TOML textually.
@@ -155,7 +160,7 @@ export function applyOpenCodeProvider(
     const apiKeyPlaceholder =
       options?.apiKey && options.apiKey.length > 0 ? options.apiKey : '{env:OPENAI_API_KEY}'
     const { next } = applyProviderToOpenCodeConfig(current, provider, knownIds, apiKeyPlaceholder)
-    writeFileSync(configPath, `${JSON.stringify(next, null, 2)}\n`, 'utf-8')
+    await writeFile(configPath, `${JSON.stringify(next, null, 2)}\n`, 'utf-8')
     return {
       agentId: 'opencode',
       configPath,
@@ -172,17 +177,14 @@ export function applyOpenCodeProvider(
   }
 }
 
-export function readActiveOpenCodeProviderFromDisk(
+export async function readActiveOpenCodeProviderFromDisk(
   knownProviders: readonly ProviderPresetDefinition[],
   options?: { environment?: NodeJS.ProcessEnv }
-): { providerId: string | null; configPath: string } {
+): Promise<{ providerId: string | null; configPath: string }> {
   const configDir = resolveOpenCodeConfigDirectory(options?.environment ?? process.env)
   const configPath = join(configDir, 'opencode.json')
-  if (!existsSync(configPath)) {
-    return { providerId: null, configPath }
-  }
   try {
-    const parsed = JSON.parse(readFileSync(configPath, 'utf-8'))
+    const parsed = JSON.parse(await readFile(configPath, 'utf-8'))
     return { providerId: readActiveOpenCodeProvider(parsed, knownProviders), configPath }
   } catch {
     return { providerId: null, configPath }
@@ -214,14 +216,14 @@ export function readActiveOpenCodeKaixuanPreset(config: unknown): KaixuanPresetI
 export function applyOpenCodeKaixuanPreset(
   presetId: KaixuanPresetId | null,
   options?: { apiKey?: string | null; environment?: NodeJS.ProcessEnv }
-): OpenCodeApplyResult {
+): Promise<OpenCodeApplyResult> {
   const provider = presetId === null ? null : KAIXUAN_PRESETS[presetId]
   return applyOpenCodeProvider(provider, KAIXUAN_IDS_FALLBACK, options)
 }
 
 export function readActiveOpenCodeKaixuanPresetFromDisk(options?: {
   environment?: NodeJS.ProcessEnv
-}): { providerId: string | null; configPath: string } {
+}): Promise<{ providerId: string | null; configPath: string }> {
   const builtInList = Object.values(KAIXUAN_PRESETS)
   return readActiveOpenCodeProviderFromDisk(builtInList, options)
 }

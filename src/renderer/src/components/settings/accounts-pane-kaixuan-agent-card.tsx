@@ -8,7 +8,7 @@
 // parent — so extracting it keeps the diff small and the per-agent UX
 // consistent.
 import { Loader2 } from 'lucide-react'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../ui/button'
 import { Label } from '../ui/label'
 import { Badge } from '../ui/badge'
@@ -43,26 +43,27 @@ export function AgentPresetCard({
   onApply: (provider: ProviderPresetDefinition | null) => void
   caveat?: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const activeProvider = state.providerId
     ? knownProviders.find((p) => p.id === state.providerId)
     : null
   return (
     <SearchableSetting
-      title={translate(
+      title={t(
         'auto.components.settings.AccountsPane.kaixuanAgentTitle',
         'Provider for {{agent}}',
         { agent: agentLabel }
       )}
-      description={translate(
+      description={t(
         'auto.components.settings.AccountsPane.kaixuanAgentDescription',
         'Pick a Kaixuan gateway, a registered custom provider, or clear the active preset. Currently active: {{presetLabel}}. Config file: {{configPath}}.',
         {
           presetLabel: activeProvider
             ? activeProvider.label
-            : translate('auto.components.settings.AccountsPane.kaixuanNoPreset', 'system default'),
+            : t('auto.components.settings.AccountsPane.kaixuanNoPreset', 'system default'),
           configPath:
             state.configPath ??
-            translate('auto.components.settings.AccountsPane.kaixuanConfigNotLoaded', 'not loaded')
+            t('auto.components.settings.AccountsPane.kaixuanConfigNotLoaded', 'not loaded')
         }
       )}
       keywords={[
@@ -83,12 +84,12 @@ export function AgentPresetCard({
           <Label>{agentLabel}</Label>
           {state.providerId ? (
             <Badge variant="secondary">
-              {translate('auto.components.settings.AccountsPane.kaixuanActiveBadge', 'active')}
+              {t('auto.components.settings.AccountsPane.kaixuanActiveBadge', 'active')}
             </Badge>
           ) : null}
           {activeProvider && !BUILT_IN_PROVIDER_IDS.has(activeProvider.id) ? (
             <Badge variant="outline">
-              {translate('auto.components.settings.AccountsPane.kaixuanCustomBadge', 'custom')}
+              {t('auto.components.settings.AccountsPane.kaixuanCustomBadge', 'custom')}
             </Badge>
           ) : null}
         </div>
@@ -116,7 +117,7 @@ export function AgentPresetCard({
           />
         ))}
         <PresetApplyButton
-          label={translate(
+          label={t(
             'auto.components.settings.AccountsPane.kaixuanClearButton',
             'Clear (revert to system default)'
           )}
@@ -145,17 +146,14 @@ function PresetApplyButton({
   onApply: () => void
   variant?: 'outline' | 'ghost'
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <Button variant={variant} size="xs" onClick={onApply} disabled={busy || isActive}>
       {busy ? <Loader2 className="size-3 animate-spin" /> : null}
       {isActive
-        ? translate(
-            'auto.components.settings.AccountsPane.kaixuanButtonActive',
-            'Active: {{label}}',
-            {
-              label
-            }
-          )
+        ? t('auto.components.settings.AccountsPane.kaixuanButtonActive', 'Active: {{label}}', {
+            label
+          })
         : label}
     </Button>
   )

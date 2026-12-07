@@ -53,8 +53,8 @@ describe('opencode-apply-provider-preset', () => {
 
   // --- v1–v3 behaviour kept green via the wrapper ---
 
-  it('writes provider.kaixuan-local under options.baseURL/apiKey with placeholder by default', () => {
-    const result = applyOpenCodeKaixuanPreset('kaixuan-local')
+  it('writes provider.kaixuan-local under options.baseURL/apiKey with placeholder by default', async () => {
+    const result = await applyOpenCodeKaixuanPreset('kaixuan-local')
     expect(result.error).toBeNull()
     const configPath = join(workingHome, '.config', 'opencode', 'opencode.json')
     const written = JSON.parse(readFileSync(configPath, 'utf-8'))
@@ -65,15 +65,15 @@ describe('opencode-apply-provider-preset', () => {
     expect(written.provider['kaixuan-local'].apiKey).toBeUndefined()
   })
 
-  it('writes the literal apiKey when caller supplies one', () => {
-    const result = applyOpenCodeKaixuanPreset('kaixuan-kxpms', { apiKey: 'sk-token-xyz' })
+  it('writes the literal apiKey when caller supplies one', async () => {
+    const result = await applyOpenCodeKaixuanPreset('kaixuan-kxpms', { apiKey: 'sk-token-xyz' })
     expect(result.error).toBeNull()
     const configPath = join(workingHome, '.config', 'opencode', 'opencode.json')
     const written = JSON.parse(readFileSync(configPath, 'utf-8'))
     expect(written.provider['kaixuan-kxpms'].options.apiKey).toBe('sk-token-xyz')
   })
 
-  it('preserves unrelated provider entries (options shape)', () => {
+  it('preserves unrelated provider entries (options shape)', async () => {
     const configDir = join(workingHome, '.config', 'opencode')
     mkdirSync(configDir, { recursive: true })
     const configPath = join(configDir, 'opencode.json')
@@ -89,7 +89,7 @@ describe('opencode-apply-provider-preset', () => {
         2
       )
     )
-    applyOpenCodeKaixuanPreset('kaixuan-kxpms')
+    await applyOpenCodeKaixuanPreset('kaixuan-kxpms')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readFileSync returns string; JSON.parse yields unknown. Casting to a narrow shape is fine for tests that only check the baseURL field.
     const written = JSON.parse(readFileSync(configPath, 'utf-8')) as {
       provider: Record<string, { options?: { baseURL?: string } }>
@@ -98,18 +98,18 @@ describe('opencode-apply-provider-preset', () => {
     expect(written.provider['kaixuan-kxpms'].options?.baseURL).toBe('https://llm.kxpms.cn/v1')
   })
 
-  it('cleans up kaixuan providers when presetId is null', () => {
-    applyOpenCodeKaixuanPreset('kaixuan-local')
-    applyOpenCodeKaixuanPreset(null)
+  it('cleans up kaixuan providers when presetId is null', async () => {
+    await applyOpenCodeKaixuanPreset('kaixuan-local')
+    await applyOpenCodeKaixuanPreset(null)
     const configPath = join(workingHome, '.config', 'opencode', 'opencode.json')
     const written = JSON.parse(readFileSync(configPath, 'utf-8'))
     expect(written.provider).toBeDefined()
     expect(written.provider['kaixuan-local']).toBeUndefined()
   })
 
-  it('switches cleanly without duplicating provider entries', () => {
-    applyOpenCodeKaixuanPreset('kaixuan-local')
-    applyOpenCodeKaixuanPreset('kaixuan-kxpms')
+  it('switches cleanly without duplicating provider entries', async () => {
+    await applyOpenCodeKaixuanPreset('kaixuan-local')
+    await applyOpenCodeKaixuanPreset('kaixuan-kxpms')
     const configPath = join(workingHome, '.config', 'opencode', 'opencode.json')
     const written = JSON.parse(readFileSync(configPath, 'utf-8'))
     const keys = Object.keys(written.provider).filter((k) => k.startsWith('kaixuan-'))
@@ -156,8 +156,8 @@ describe('opencode-apply-provider-preset', () => {
 
   // --- v4: custom provider registry ---
 
-  it('applyOpenCodeProvider writes a custom provider entry with its own key + models', () => {
-    const result = applyOpenCodeProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
+  it('applyOpenCodeProvider writes a custom provider entry with its own key + models', async () => {
+    const result = await applyOpenCodeProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
     expect(result.error).toBeNull()
     expect(result.providerId).toBe('glm-5.2')
     const configPath = join(workingHome, '.config', 'opencode', 'opencode.json')
@@ -168,34 +168,34 @@ describe('opencode-apply-provider-preset', () => {
     expect(written.provider['glm-5.2'].models['glm-5.2']).toEqual({ name: 'glm-5.2' })
   })
 
-  it('switching from a built-in to a custom provider clears the built-in entry', () => {
-    applyOpenCodeKaixuanPreset('kaixuan-local')
-    applyOpenCodeProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
+  it('switching from a built-in to a custom provider clears the built-in entry', async () => {
+    await applyOpenCodeKaixuanPreset('kaixuan-local')
+    await applyOpenCodeProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
     const configPath = join(workingHome, '.config', 'opencode', 'opencode.json')
     const written = JSON.parse(readFileSync(configPath, 'utf-8'))
     expect(written.provider['glm-5.2']).toBeDefined()
     expect(written.provider['kaixuan-local']).toBeUndefined()
   })
 
-  it('switching between two custom providers leaves no duplicate entries', () => {
+  it('switching between two custom providers leaves no duplicate entries', async () => {
     const kimi: ProviderPresetDefinition = {
       ...GLM_PROVIDER,
       id: 'kimi-k2',
       opencodeModelIds: ['kimi-k2']
     }
     const registry = new Set<string>(['glm-5.2', 'kimi-k2'])
-    applyOpenCodeProvider(GLM_PROVIDER, registry)
-    applyOpenCodeProvider(kimi, registry)
+    await applyOpenCodeProvider(GLM_PROVIDER, registry)
+    await applyOpenCodeProvider(kimi, registry)
     const configPath = join(workingHome, '.config', 'opencode', 'opencode.json')
     const written = JSON.parse(readFileSync(configPath, 'utf-8'))
     expect(written.provider['kimi-k2']).toBeDefined()
     expect(written.provider['glm-5.2']).toBeUndefined()
   })
 
-  it('clears both built-in and custom entries when provider=null', () => {
-    applyOpenCodeKaixuanPreset('kaixuan-local')
-    applyOpenCodeProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
-    const result = applyOpenCodeProvider(null, KNOWN_BUILT_IN_AND_GLM)
+  it('clears both built-in and custom entries when provider=null', async () => {
+    await applyOpenCodeKaixuanPreset('kaixuan-local')
+    await applyOpenCodeProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
+    const result = await applyOpenCodeProvider(null, KNOWN_BUILT_IN_AND_GLM)
     expect(result.providerId).toBeNull()
     const configPath = join(workingHome, '.config', 'opencode', 'opencode.json')
     const written = JSON.parse(readFileSync(configPath, 'utf-8'))
@@ -204,7 +204,7 @@ describe('opencode-apply-provider-preset', () => {
     expect(written.provider['kaixuan-kxpms']).toBeUndefined()
   })
 
-  it('preserves user-owned provider entries whose key is not in the registry', () => {
+  it('preserves user-owned provider entries whose key is not in the registry', async () => {
     const configDir = join(workingHome, '.config', 'opencode')
     mkdirSync(configDir, { recursive: true })
     const configPath = join(configDir, 'opencode.json')
@@ -216,7 +216,7 @@ describe('opencode-apply-provider-preset', () => {
         2
       )
     )
-    applyOpenCodeProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
+    await applyOpenCodeProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readFileSync + JSON.parse yields unknown; narrowing for the existence check.
     const written = JSON.parse(readFileSync(configPath, 'utf-8')) as {
       provider: Record<string, { options?: { baseURL?: string } }>
@@ -260,7 +260,7 @@ describe('opencode-apply-provider-preset', () => {
 
   // --- regression: applying a preset must never destroy the user's own config ---
 
-  it('preserves unrelated top-level keys when applying a preset over a real config', () => {
+  it('preserves unrelated top-level keys when applying a preset over a real config', async () => {
     const configPath = join(workingHome, '.config', 'opencode', 'opencode.json')
     mkdirSync(join(workingHome, '.config', 'opencode'), { recursive: true })
     writeFileSync(
@@ -277,7 +277,7 @@ describe('opencode-apply-provider-preset', () => {
       )}\n`,
       'utf-8'
     )
-    const result = applyOpenCodeKaixuanPreset('kaixuan-local')
+    const result = await applyOpenCodeKaixuanPreset('kaixuan-local')
     expect(result.error).toBeNull()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: JSON.parse yields unknown; the cast narrows to Record for these four field lookups.
     const written = JSON.parse(readFileSync(configPath, 'utf-8')) as Record<string, unknown>
@@ -287,14 +287,14 @@ describe('opencode-apply-provider-preset', () => {
     expect(written.permission).toEqual({ edit: 'ask' })
   })
 
-  it('refuses to overwrite a malformed opencode.json instead of wiping it', () => {
+  it('refuses to overwrite a malformed opencode.json instead of wiping it', async () => {
     const configPath = join(workingHome, '.config', 'opencode', 'opencode.json')
     mkdirSync(join(workingHome, '.config', 'opencode'), { recursive: true })
     // A truncated / hand-edited file. Everything the user owns is in here.
     const broken = '{\n  "theme": "tokyonight",\n  "mcp": { "a": 1\n'
     writeFileSync(configPath, broken, 'utf-8')
 
-    const result = applyOpenCodeKaixuanPreset('kaixuan-local')
+    const result = await applyOpenCodeKaixuanPreset('kaixuan-local')
 
     // The apply must fail loudly...
     expect(result.error).toBeTruthy()
@@ -308,8 +308,8 @@ describe('opencode-apply-provider-preset', () => {
   // 2026-09-29). The earlier v3 test `writes the literal apiKey when caller
   // supplies one` only covers kaixuan built-ins; the v4 path through
   // `applyOpenCodeProvider` is the one reachable from the registry UI.
-  it('writes the literal apiKey verbatim when v4 applyOpenCodeProvider receives one', () => {
-    const result = applyOpenCodeProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM, {
+  it('writes the literal apiKey verbatim when v4 applyOpenCodeProvider receives one', async () => {
+    const result = await applyOpenCodeProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM, {
       apiKey: 'sk-literal-token-v4'
     })
     expect(result.error).toBeNull()
@@ -323,8 +323,8 @@ describe('opencode-apply-provider-preset', () => {
   // The earlier v4 test uses the default `{env:OPENAI_API_KEY}` placeholder but
   // never pins the behaviour against a future refactor that might default the
   // literal path. Lock it.
-  it('keeps the {env:OPENAI_API_KEY} placeholder when v4 applyOpenCodeProvider gets no apiKey', () => {
-    const result = applyOpenCodeProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
+  it('keeps the {env:OPENAI_API_KEY} placeholder when v4 applyOpenCodeProvider gets no apiKey', async () => {
+    const result = await applyOpenCodeProvider(GLM_PROVIDER, KNOWN_BUILT_IN_AND_GLM)
     expect(result.error).toBeNull()
     const configPath = join(workingHome, '.config', 'opencode', 'opencode.json')
     const written = JSON.parse(readFileSync(configPath, 'utf-8'))

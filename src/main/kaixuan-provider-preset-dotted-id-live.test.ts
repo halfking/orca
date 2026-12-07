@@ -144,8 +144,8 @@ describe.skipIf(!LIVE)('kaixuan provider preset — custom dotted-id live e2e', 
 
   // ---- Codex ---------------------------------------------------------------
 
-  it('Codex: writes the dotted id under a quoted table header and the live binary accepts it', () => {
-    const result = applyCodexProvider(CUSTOM_DOTTED_PROVIDER, KNOWN_IDS_FOR_THIS_REGISTRY, {
+  it('Codex: writes the dotted id under a quoted table header and the live binary accepts it', async () => {
+    const result = await applyCodexProvider(CUSTOM_DOTTED_PROVIDER, KNOWN_IDS_FOR_THIS_REGISTRY, {
       apiKey: LIVE_KEY
     })
     expect(result.error).toBeNull()
@@ -168,8 +168,8 @@ describe.skipIf(!LIVE)('kaixuan provider preset — custom dotted-id live e2e', 
 
   // ---- ClaudeCode ----------------------------------------------------------
 
-  it('ClaudeCode: writes the dotted id in env.ANTHROPIC_BASE_URL and the live binary accepts it', () => {
-    const result = applyClaudeProvider(CUSTOM_DOTTED_PROVIDER, {
+  it('ClaudeCode: writes the dotted id in env.ANTHROPIC_BASE_URL and the live binary accepts it', async () => {
+    const result = await applyClaudeProvider(CUSTOM_DOTTED_PROVIDER, {
       apiKey: LIVE_KEY
     })
     expect(result.error).toBeNull()
@@ -188,10 +188,14 @@ describe.skipIf(!LIVE)('kaixuan provider preset — custom dotted-id live e2e', 
 
   // ---- OpenCode ------------------------------------------------------------
 
-  it('OpenCode: registers the dotted id with a non-empty models map and the live binary lists it', () => {
-    const result = applyOpenCodeProvider(CUSTOM_DOTTED_PROVIDER, KNOWN_IDS_FOR_THIS_REGISTRY, {
-      apiKey: LIVE_KEY
-    })
+  it('OpenCode: registers the dotted id with a non-empty models map and the live binary lists it', async () => {
+    const result = await applyOpenCodeProvider(
+      CUSTOM_DOTTED_PROVIDER,
+      KNOWN_IDS_FOR_THIS_REGISTRY,
+      {
+        apiKey: LIVE_KEY
+      }
+    )
     expect(result.error).toBeNull()
     // Why `opencode/opencode.json` (not `.config/opencode/opencode.json`):
     // `resolveOpenCodeConfigDirectory` short-circuits to `$XDG_CONFIG_HOME/opencode`

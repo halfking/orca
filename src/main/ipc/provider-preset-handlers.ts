@@ -27,7 +27,7 @@ import {
   applyOpenCodeProvider,
   readActiveOpenCodeProviderFromDisk
 } from '../opencode/opencode-apply-provider-preset'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getSystemCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
 import { BUILT_IN_PROVIDER_IDS } from '../../shared/provider-preset-types'
@@ -109,33 +109,32 @@ function buildKnownIds(rendererKnown: readonly ProviderPresetDefinition[]): Read
 export function registerProviderPresetHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle(
     'providerPresets:applyCodex',
-    (
+    async (
       _event,
       args: {
         provider?: unknown
         apiKey?: unknown
         knownProviders?: unknown
       }
-    ): ProviderPresetApplyResult => {
+    ): Promise<ProviderPresetApplyResult> => {
       const provider = asProviderOrNull(args?.provider)
       const apiKey = asStringOrNull(args?.apiKey)
       const knownProviders = asKnownProviders(args?.knownProviders ?? [])
       const knownIds = buildKnownIds(knownProviders)
-      const result = applyCodexProvider(provider, knownIds, apiKey === undefined ? {} : { apiKey })
-      return result
+      return applyCodexProvider(provider, knownIds, apiKey === undefined ? {} : { apiKey })
     }
   )
 
   ipc.handle(
     'providerPresets:applyClaude',
-    (
+    async (
       _event,
       args: {
         provider?: unknown
         apiKey?: unknown
         configDirName?: unknown
       }
-    ): ProviderPresetApplyResult => {
+    ): Promise<ProviderPresetApplyResult> => {
       const provider = asProviderOrNull(args?.provider)
       const apiKey = asStringOrNull(args?.apiKey)
       const configDirName = typeof args?.configDirName === 'string' ? args.configDirName : undefined
@@ -146,52 +145,43 @@ export function registerProviderPresetHandlers(ipc: IpcHandleRegistrar = ipcMain
       if (configDirName !== undefined) {
         options.configDirName = configDirName
       }
-      const result = applyClaudeProvider(provider, options)
-      return result
+      return applyClaudeProvider(provider, options)
     }
   )
 
   ipc.handle(
     'providerPresets:applyOpenCode',
-    (
+    async (
       _event,
       args: {
         provider?: unknown
         apiKey?: unknown
         knownProviders?: unknown
       }
-    ): ProviderPresetApplyResult => {
+    ): Promise<ProviderPresetApplyResult> => {
       const provider = asProviderOrNull(args?.provider)
       const apiKey = asStringOrNull(args?.apiKey)
       const knownProviders = asKnownProviders(args?.knownProviders ?? [])
       const knownIds = buildKnownIds(knownProviders)
-      const result = applyOpenCodeProvider(
-        provider,
-        knownIds,
-        apiKey === undefined ? {} : { apiKey }
-      )
-      return result
+      return applyOpenCodeProvider(provider, knownIds, apiKey === undefined ? {} : { apiKey })
     }
   )
 
   ipc.handle(
     'providerPresets:getCurrent',
-    (
+    async (
       _event,
       args: {
         agentId?: unknown
         knownProviders?: unknown
       }
-    ): { providerId: string | null; configPath: string } => {
+    ): Promise<{ providerId: string | null; configPath: string }> => {
       const agentId = asAgentId(args?.agentId)
       const knownProviders = asKnownProviders(args?.knownProviders ?? [])
       if (agentId === 'codex') {
         const configPath = join(getSystemCodexHomePath(), 'config.toml')
-        if (!existsSync(configPath)) {
-          return { providerId: null, configPath }
-        }
         try {
-          const content = readFileSync(configPath, 'utf-8')
+          const content = await readFile(configPath, 'utf-8')
           const knownIds = buildKnownIds(knownProviders)
           return {
             providerId: readActiveCodexProvider(content, knownIds),

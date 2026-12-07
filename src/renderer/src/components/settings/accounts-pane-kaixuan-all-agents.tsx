@@ -26,9 +26,17 @@
 // class of green-but-wrong defect this whole audit series has been
 // trying to surface. The explicit "native only" badge tells the user
 // "this entry exists; Orca does not yet know how to switch it".
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
 import { AlertTriangle, Loader2, Trash2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
 import { SearchableSetting } from './section-layout/SearchableSetting'
@@ -81,6 +89,30 @@ function pickProviderBaseUrl(agent: TuiAgent, provider: ProviderPresetDefinition
   return provider.opencodeBaseUrl
 }
 
+async function runWithBusy(
+  setBusy: Dispatch<SetStateAction<Set<TuiAgent>>>,
+  start: Set<TuiAgent> | TuiAgent,
+  work: () => Promise<void>,
+  onError: (message: string) => void
+): Promise<void> {
+  setBusy(start instanceof Set ? start : (prev) => new Set(prev).add(start))
+  try {
+    await work()
+  } catch (err) {
+    onError(err instanceof Error ? err.message : String(err))
+  } finally {
+    if (start instanceof Set) {
+      setBusy(new Set())
+    } else {
+      setBusy((prev) => {
+        const copy = new Set(prev)
+        copy.delete(start)
+        return copy
+      })
+    }
+  }
+}
+
 export function AccountsPaneKaixuanAllAgentsSection({
   customProviders,
   selectedProviderId,
@@ -90,6 +122,7 @@ export function AccountsPaneKaixuanAllAgentsSection({
   selectedProviderId: string
   onProviderChange: (id: string) => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const settingsApi = readSettingsApi()
   const [agentDefaultEnv, setAgentDefaultEnv] = useState<
     Partial<Record<TuiAgent, Record<string, string>>>
@@ -147,22 +180,18 @@ export function AccountsPaneKaixuanAllAgentsSection({
         )
         return
       }
-      setBusy((prev) => new Set(prev).add(agent))
-      try {
-        const next: Partial<GlobalSettings> = {
-          agentDefaultEnv: { ...agentDefaultEnv, [agent]: env }
-        }
-        const updated = await settingsApi.set(next)
-        setAgentDefaultEnv(updated.agentDefaultEnv ?? {})
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err))
-      } finally {
-        setBusy((prev) => {
-          const copy = new Set(prev)
-          copy.delete(agent)
-          return copy
-        })
-      }
+      await runWithBusy(
+        setBusy,
+        agent,
+        async () => {
+          const next: Partial<GlobalSettings> = {
+            agentDefaultEnv: { ...agentDefaultEnv, [agent]: env }
+          }
+          const updated = await settingsApi.set(next)
+          setAgentDefaultEnv(updated.agentDefaultEnv ?? {})
+        },
+        setError
+      )
     },
     [agentDefaultEnv, selectedProvider, settingsApi]
   )
@@ -172,22 +201,18 @@ export function AccountsPaneKaixuanAllAgentsSection({
       if (!settingsApi) {
         return
       }
-      setBusy((prev) => new Set(prev).add(agent))
-      try {
-        const next: Partial<GlobalSettings> = {
-          agentDefaultEnv: { ...agentDefaultEnv, [agent]: {} }
-        }
-        const updated = await settingsApi.set(next)
-        setAgentDefaultEnv(updated.agentDefaultEnv ?? {})
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err))
-      } finally {
-        setBusy((prev) => {
-          const copy = new Set(prev)
-          copy.delete(agent)
-          return copy
-        })
-      }
+      await runWithBusy(
+        setBusy,
+        agent,
+        async () => {
+          const next: Partial<GlobalSettings> = {
+            agentDefaultEnv: { ...agentDefaultEnv, [agent]: {} }
+          }
+          const updated = await settingsApi.set(next)
+          setAgentDefaultEnv(updated.agentDefaultEnv ?? {})
+        },
+        setError
+      )
     },
     [agentDefaultEnv, settingsApi]
   )
@@ -199,45 +224,49 @@ export function AccountsPaneKaixuanAllAgentsSection({
     if (!selectedProvider) {
       return
     }
-    setBusy(new Set(SUPPORTED_AGENT_IDS))
-    const next: Record<string, Record<string, string>> = { ...agentDefaultEnv }
-    for (const agent of SUPPORTED_AGENT_IDS) {
-      const entry = AGENT_PROVIDER_ENV[agent]
-      if (!entry || entry.nativeOnly) {
-        continue
-      }
-      const env = buildAgentProviderEnv(agent, pickProviderBaseUrl(agent, selectedProvider), null)
-      if (env) {
-        next[agent] = env
-      }
-    }
-    try {
-      const updated = await settingsApi.set({ agentDefaultEnv: next })
-      setAgentDefaultEnv(updated.agentDefaultEnv ?? {})
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(new Set())
-    }
+    await runWithBusy(
+      setBusy,
+      new Set(SUPPORTED_AGENT_IDS),
+      async () => {
+        const next: Record<string, Record<string, string>> = { ...agentDefaultEnv }
+        for (const agent of SUPPORTED_AGENT_IDS) {
+          const entry = AGENT_PROVIDER_ENV[agent]
+          if (!entry || entry.nativeOnly) {
+            continue
+          }
+          const env = buildAgentProviderEnv(
+            agent,
+            pickProviderBaseUrl(agent, selectedProvider),
+            null
+          )
+          if (env) {
+            next[agent] = env
+          }
+        }
+        const updated = await settingsApi.set({ agentDefaultEnv: next })
+        setAgentDefaultEnv(updated.agentDefaultEnv ?? {})
+      },
+      setError
+    )
   }, [agentDefaultEnv, selectedProvider, settingsApi])
 
   const clearAll = useCallback(async () => {
     if (!settingsApi) {
       return
     }
-    setBusy(new Set(SUPPORTED_AGENT_IDS))
-    try {
-      const next: Record<string, Record<string, string>> = {}
-      for (const agent of SUPPORTED_AGENT_IDS) {
-        next[agent] = {}
-      }
-      const updated = await settingsApi.set({ agentDefaultEnv: next })
-      setAgentDefaultEnv(updated.agentDefaultEnv ?? {})
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(new Set())
-    }
+    await runWithBusy(
+      setBusy,
+      new Set(SUPPORTED_AGENT_IDS),
+      async () => {
+        const next: Record<string, Record<string, string>> = {}
+        for (const agent of SUPPORTED_AGENT_IDS) {
+          next[agent] = {}
+        }
+        const updated = await settingsApi.set({ agentDefaultEnv: next })
+        setAgentDefaultEnv(updated.agentDefaultEnv ?? {})
+      },
+      setError
+    )
   }, [settingsApi])
 
   if (!settingsApi) {
@@ -246,12 +275,12 @@ export function AccountsPaneKaixuanAllAgentsSection({
 
   return (
     <SearchableSetting
-      title={translate(
+      title={t(
         'auto.components.settings.AccountsPane.kaixuanAllAgentsTitle',
         'All agents ({{count}})',
         { count: SUPPORTED_AGENT_IDS.length }
       )}
-      description={translate(
+      description={t(
         'auto.components.settings.AccountsPane.kaixuanAllAgentsDescription',
         'Apply the selected provider to any of the {{count}} supported TUI agents via env-var injection. Structured agents (codex / claude / opencode) still go through their per-agent cards above; native-only agents (gemini / kiro / droid / rovo / antigravity / mistral-vibe) are listed but marked not supported.',
         { count: SUPPORTED_AGENT_IDS.length }
@@ -262,13 +291,13 @@ export function AccountsPaneKaixuanAllAgentsSection({
       <div className="flex flex-wrap items-center gap-2">
         {/* Why a span not a Label: Label owns its typography (shadcn/no-restyle); the inline select pair is a small form control, not a labeled form field. */}
         <span className="text-xs font-medium text-foreground/80">
-          {translate(
+          {t(
             'auto.components.settings.AccountsPane.kaixuanAllAgentsProviderLabel',
             'Apply which provider'
           )}
         </span>
         <select
-          aria-label={translate(
+          aria-label={t(
             'auto.components.settings.AccountsPane.kaixuanAllAgentsProviderLabel',
             'Apply which provider'
           )}
@@ -289,14 +318,14 @@ export function AccountsPaneKaixuanAllAgentsSection({
           disabled={!selectedProvider || busy.size > 0}
         >
           {busy.size > 0 ? <Loader2 className="size-3 animate-spin" /> : null}
-          {translate(
+          {t(
             'auto.components.settings.AccountsPane.kaixuanAllAgentsApplyAll',
             'Apply to all supported agents'
           )}
         </Button>
         <Button size="xs" variant="ghost" onClick={() => void clearAll()} disabled={busy.size > 0}>
           <Trash2 className="size-3" />
-          {translate('auto.components.settings.AccountsPane.kaixuanAllAgentsClearAll', 'Clear all')}
+          {t('auto.components.settings.AccountsPane.kaixuanAllAgentsClearAll', 'Clear all')}
         </Button>
       </div>
 
@@ -326,7 +355,7 @@ export function AccountsPaneKaixuanAllAgentsSection({
                   <span className="font-mono text-xs">{agent}</span>
                   {entry.nativeOnly ? (
                     <Badge variant="outline">
-                      {translate(
+                      {t(
                         'auto.components.settings.AccountsPane.kaixuanAllAgentsNativeOnlyBadge',
                         'native only'
                       )}
@@ -343,7 +372,7 @@ export function AccountsPaneKaixuanAllAgentsSection({
                   </ul>
                 ) : (
                   <p className="text-[11px] text-muted-foreground">
-                    {translate(
+                    {t(
                       'auto.components.settings.AccountsPane.kaixuanAllAgentsNoEnv',
                       'No env vars set for this agent.'
                     )}
@@ -358,10 +387,7 @@ export function AccountsPaneKaixuanAllAgentsSection({
                   disabled={isBusy || entry.nativeOnly || !selectedProvider}
                 >
                   {isBusy ? <Loader2 className="size-3 animate-spin" /> : null}
-                  {translate(
-                    'auto.components.settings.AccountsPane.kaixuanAllAgentsApply',
-                    'Apply'
-                  )}
+                  {t('auto.components.settings.AccountsPane.kaixuanAllAgentsApply', 'Apply')}
                 </Button>
                 <Button
                   size="xs"
@@ -378,7 +404,7 @@ export function AccountsPaneKaixuanAllAgentsSection({
       </ul>
 
       <p className="text-xs text-muted-foreground">
-        {translate(
+        {t(
           'auto.components.settings.AccountsPane.kaixuanAllAgentsFootnote',
           'Native-only agents ship their own provider with no OpenAI shim. Orca does not yet know how to switch them; the row is rendered so the gap is visible. Adding a row needs (1) a confirmed env-var mapping in AGENT_PROVIDER_ENV, (2) a live smoke that proves the env reaches the subprocess, and (3) a test that fails if the env-var name silently changes.'
         )}

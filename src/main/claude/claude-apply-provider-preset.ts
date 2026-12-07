@@ -15,7 +15,7 @@
 // caller wants the gateway credential to be embedded, they must supply the literal
 // token; otherwise we omit ANTHROPIC_AUTH_TOKEN entirely and let the user's shell
 // export (or ANTHROPIC_API_KEY) win at ClaudeCode startup.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import {
@@ -107,24 +107,22 @@ export function readActiveClaudeProvider(
  *                         When omitted (or null), ANTHROPIC_AUTH_TOKEN is left absent
  *                         so the user's shell env or ANTHROPIC_API_KEY remains in effect.
  */
-export function applyClaudeProvider(
+export async function applyClaudeProvider(
   provider: ProviderPresetDefinition | null,
   options?: { configDirName?: string; apiKey?: string | null }
-): ClaudeApplyResult {
+): Promise<ClaudeApplyResult> {
   const configDir = resolveClaudeConfigDir(options?.configDirName ?? '.claude')
   const configPath = join(configDir, 'settings.json')
   try {
-    mkdirSync(configDir, { recursive: true })
+    await mkdir(configDir, { recursive: true })
     let current: unknown = {}
-    if (existsSync(configPath)) {
-      try {
-        current = JSON.parse(readFileSync(configPath, 'utf-8'))
-      } catch {
-        current = {}
-      }
+    try {
+      current = JSON.parse(await readFile(configPath, 'utf-8'))
+    } catch {
+      current = {}
     }
     const next = applyProviderToClaudeSettings(current, provider, options?.apiKey ?? null)
-    writeFileSync(configPath, `${JSON.stringify(next, null, 2)}\n`, 'utf-8')
+    await writeFile(configPath, `${JSON.stringify(next, null, 2)}\n`, 'utf-8')
     return {
       agentId: 'claude',
       configPath,
@@ -141,17 +139,14 @@ export function applyClaudeProvider(
   }
 }
 
-export function readActiveClaudeProviderFromDisk(
+export async function readActiveClaudeProviderFromDisk(
   knownProviders: readonly ProviderPresetDefinition[],
   options?: { configDirName?: string }
-): { providerId: string | null; configPath: string } {
+): Promise<{ providerId: string | null; configPath: string }> {
   const configDir = resolveClaudeConfigDir(options?.configDirName ?? '.claude')
   const configPath = join(configDir, 'settings.json')
-  if (!existsSync(configPath)) {
-    return { providerId: null, configPath }
-  }
   try {
-    const parsed = JSON.parse(readFileSync(configPath, 'utf-8'))
+    const parsed = JSON.parse(await readFile(configPath, 'utf-8'))
     return { providerId: readActiveClaudeProvider(parsed, knownProviders), configPath }
   } catch {
     return { providerId: null, configPath }
@@ -182,7 +177,8 @@ export function readActiveClaudeKaixuanPreset(settings: unknown): KaixuanPresetI
   if (typeof baseUrl !== 'string') {
     return null
   }
-  for (const id of Object.keys(KAIXUAN_PRESETS) as KaixuanPresetId[]) { // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Object.keys returns string[]; the cast narrows to the KaixuanPresetId union for the iteration only.
+  for (const id of Object.keys(KAIXUAN_PRESETS) as KaixuanPresetId[]) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Object.keys returns string[]; the cast narrows to the KaixuanPresetId union for the iteration only.
     if (KAIXUAN_PRESETS[id].claudeBaseUrl === baseUrl) {
       return id
     }
@@ -193,15 +189,17 @@ export function readActiveClaudeKaixuanPreset(settings: unknown): KaixuanPresetI
 export function applyClaudeKaixuanPreset(
   presetId: KaixuanPresetId | null,
   options?: { configDirName?: string; apiKey?: string | null }
-): ClaudeApplyResult {
+): Promise<ClaudeApplyResult> {
   const provider = presetId === null ? null : KAIXUAN_PRESETS[presetId]
   return applyClaudeProvider(provider, options)
 }
 
-export function readActiveClaudeKaixuanPresetFromDisk(options?: { configDirName?: string }): {
+export function readActiveClaudeKaixuanPresetFromDisk(options?: {
+  configDirName?: string
+}): Promise<{
   providerId: string | null
   configPath: string
-} {
+}> {
   const builtInList = Object.values(KAIXUAN_PRESETS)
   return readActiveClaudeProviderFromDisk(builtInList, options)
 }
