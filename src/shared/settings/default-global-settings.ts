@@ -1,5 +1,7 @@
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
+import { DEFAULT_KAIXUAN_PROVIDER_SETTINGS } from './default-kaixuan-provider-settings'
+import { DEFAULT_USAGE_CREDENTIAL_SETTINGS } from './default-usage-credential-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
 import type { VoiceSettings } from '../speech/speech-types'
 import { DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from '../terminal/appearance/terminal-fonts'
@@ -164,6 +166,7 @@ export function buildDefaultSettings(args: {
     nativeChatAutoContinueAfterUsageLimit: true,
     nativeChatAutoContinueAfterUsageLimitDefaultedOn: true,
     nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
+    nativeChatIdleCompaction: true,
     nativeChatInlineVisuals: true,
     nativeChatLinkPreviews: true,
     nativeChatOpenedPullRequests: true,
@@ -213,6 +216,8 @@ export function buildDefaultSettings(args: {
     floatingTerminalTriggerLocation: 'floating-button',
     notifications: args.notifications,
     diffDefaultView: 'inline',
+    diffGuessFileEncoding: true,
+    diffFileEncoding: 'utf8',
     diffWordWrap: false,
     diffShowWhitespace: false,
     diffCollapseUnchangedRegions: false,
@@ -224,6 +229,7 @@ export function buildDefaultSettings(args: {
     activeCodexManagedAccountId: null,
     activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} },
     claudeManagedAccounts: [],
+    providerAccountOrder: {},
     activeClaudeManagedAccountId: null,
     terminalScopeHistoryByWorktree: true,
     terminalHiddenViewParking: true,
@@ -232,9 +238,12 @@ export function buildDefaultSettings(args: {
     terminalHiddenWorktreeRetentionBudget: true,
     browserGuestWorktreeRetentionBudget: true,
     browserMemorySaverHours: DEFAULT_BROWSER_MEMORY_SAVER_HOURS,
+    agentBrowserUseEnabled: true,
+    giteaApiBaseUrl: null,
     terminalMainSideEffectAuthority: true,
     terminalHiddenDeliveryGate: true,
     terminalModelQueryAuthority: true,
+    terminalHiddenOutputTailReplay: true,
     defaultTuiAgent: null,
     disabledTuiAgents: [...DEFAULT_DISABLED_TUI_AGENTS],
     pluginSystemEnabled: true,
@@ -252,23 +261,15 @@ export function buildDefaultSettings(args: {
     skipDeleteArtifactConfirm: false,
     skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
+    skipClaudeRateLimitResetConfirm: false,
     defaultTaskViewPreset: 'all',
     defaultTaskSource: 'github',
     visibleTaskProviders: [...TASK_PROVIDERS],
     visibleTaskProvidersDefaultedForJira: true,
     defaultRepoSelection: null,
     defaultLinearTeamSelection: null,
-    opencodeSessionCookie: '',
-    opencodeWorkspaceId: '',
-    minimaxGroupId: '',
-    minimaxUsageModels: 'general',
-    minimaxEndpoint: 'overseas',
-    zcodePlanSite: 'zai',
-    claudeOAuthUsageEnabled: true,
-    codexActiveProviderId: null,
-    claudeActiveProviderId: null,
-    opencodeActiveProviderId: null,
-    customProviders: [],
+    ...DEFAULT_USAGE_CREDENTIAL_SETTINGS,
+    ...DEFAULT_KAIXUAN_PROVIDER_SETTINGS,
     agentCmdOverrides: {},
     // Arguments hold only the user's own text; the permission flag comes from the choice below.
     agentDefaultArgs: {},

@@ -4,14 +4,15 @@ import type { TuiAgent } from './tui-agent'
 export const TUI_AGENT_FAVICON_DOMAINS: Partial<Record<TuiAgent, string>> = {
   grok: 'x.ai',
   'mimo-code': 'mimo.xiaomi.com',
+  'minimax-code': 'agent.minimax.io',
   ante: 'antigma.ai',
   trae: 'www.trae.cn',
   muse: 'dev.meta.ai',
   qoder: 'qoder.com',
   'qoder-cn': 'qoder.cn',
   zcode: 'zcode.z.ai',
-  'minimax-code': 'www.minimax.io',
   'prime-agent': 'primeintellect.ai',
+  gemini: 'gemini.google.com',
   antigravity: 'antigravity.google',
   goose: 'goose-docs.ai',
   amp: 'ampcode.com',
@@ -33,5 +34,6 @@ export const TUI_AGENT_FAVICON_DOMAINS: Partial<Record<TuiAgent, string>> = {
   devin: 'devin.ai',
   openclaw: 'openclaw.ai',
   codebuddy: 'codebuddy.ai',
+  reasonix: 'reasonix.homes',
   jcode: 'jcode.sh'
 }
