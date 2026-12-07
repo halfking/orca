@@ -180,18 +180,16 @@
     {
       "name": "zcode",
       "sourcePath": "skills/zcode",
-      "releaseRevision": 1,
-      "packageDigest": "52cf9a7fd73045bf3479fa3135f42b8562943a01eb51d02554099f6727155cf0",
-      "gitTreeSha": "dcf7bebb711193c8d3ad6cba3cb670e8a0c70afa",
+      "packageDigest": "54498788ecb785417f33a5daf817e72c7cc8aa940591bcea781873a726a2c93c",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 2371,
+          "size": 3348,
           "executable": false,
           "classification": "text",
-          "exactSha256": "196404950ae6045b3974cc6f9d58005277cf8d1562becdde6ebc7bd790eb6a3e",
-          "textNormalizedSha256": "196404950ae6045b3974cc6f9d58005277cf8d1562becdde6ebc7bd790eb6a3e",
-          "identitySha256": "196404950ae6045b3974cc6f9d58005277cf8d1562becdde6ebc7bd790eb6a3e"
+          "exactSha256": "1c2083c3e8b245194c4ab7e0365fc3ad7441a2a73262109ca12d497ca9c33b23",
+          "textNormalizedSha256": "1c2083c3e8b245194c4ab7e0365fc3ad7441a2a73262109ca12d497ca9c33b23",
+          "identitySha256": "1c2083c3e8b245194c4ab7e0365fc3ad7441a2a73262109ca12d497ca9c33b23"
         }
       ]
     }

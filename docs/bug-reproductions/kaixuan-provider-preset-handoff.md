@@ -3,27 +3,28 @@
 Date: 2026-09-29
 Branch: `feat/kaixuan-v4-custom-providers` merged into `main` as `c49527537`; live e2e smoke commit `b7f7410db` adds to both branches.
 Audit docs:
-  - [`../bug-reproductions/kaixuan-provider-preset-live-audit.md`](../bug-reproductions/kaixuan-provider-preset-live-audit.md) (Defects 1–5 + first live-CLI pass on built-ins)
-  - [`../bug-reproductions/kaixuan-provider-preset-dotted-id-live-audit.md`](../bug-reproductions/kaixuan-provider-preset-dotted-id-live-audit.md) (custom dotted-id live e2e — Risk 1 closed)
+
+- [`../bug-reproductions/kaixuan-provider-preset-live-audit.md`](../bug-reproductions/kaixuan-provider-preset-live-audit.md) (Defects 1–5 + first live-CLI pass on built-ins)
+- [`../bug-reproductions/kaixuan-provider-preset-dotted-id-live-audit.md`](../bug-reproductions/kaixuan-provider-preset-dotted-id-live-audit.md) (custom dotted-id live e2e — Risk 1 closed)
 
 ## Where this stands
 
-| Item                                                          | State                                                    |
-| ------------------------------------------------------------- | -------------------------------------------------------- |
-| Type layer guarded (11 cases)                                 | done, `b0e5c24fc`                                        |
-| Codex `env_key` + bearer clash (Codex hard-fails on missing env var) | fixed, `b2cc5f8c4`                                 |
-| Codex dotted-id header defect                                 | fixed, `40f9210d9`                                      |
-| Codex header strip regex accepts quoted + legacy unquoted       | fixed, `40f9210d9`                                      |
-| Stale `minimax-m2.7-quickspeed` model removed from catalog    | done, `9005b754c`                                       |
-| Custom-provider dialog rejects config-breaking ids / env keys | done, `95f13d57b`                                       |
-| OpenCode fail-closed (refuse to overwrite unparseable config)  | done, `50564adda`                                       |
-| Orchestration revert caused by v4 merge                       | fixed, `3b1ca1312`                                      |
-| AGENTS.md pointer to the audit + two smoke-test rules          | done, `c49527537`                                       |
-| Live e2e smoke for custom dotted-id across Codex + ClaudeCode + OpenCode | done, `b7f7410db`, mutation-checked against `b2cc5f8c4` + `40f9210d9` |
-| Settings caveat still claimed ClaudeCode 404/501 (disproven 2026-09-28, fixed 2026-09-29) | fixed, all 6 locales |
-| Live-test binary paths overridable (`ORCA_CODEX_BIN` etc.)          | done, audit round 3                                  |
-| Catalog live suite fail-closed on unreachable gateway (both branches) | done, audit round 4                              |
-| Daily CI cron for the kxpms catalog-drift gate (`kaixuan-provider-preset-live.yml`) | done, audit round 4                              |
+| Item                                                                                      | State                                                                 |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Type layer guarded (11 cases)                                                             | done, `b0e5c24fc`                                                     |
+| Codex `env_key` + bearer clash (Codex hard-fails on missing env var)                      | fixed, `b2cc5f8c4`                                                    |
+| Codex dotted-id header defect                                                             | fixed, `40f9210d9`                                                    |
+| Codex header strip regex accepts quoted + legacy unquoted                                 | fixed, `40f9210d9`                                                    |
+| Stale `minimax-m2.7-quickspeed` model removed from catalog                                | done, `9005b754c`                                                     |
+| Custom-provider dialog rejects config-breaking ids / env keys                             | done, `95f13d57b`                                                     |
+| OpenCode fail-closed (refuse to overwrite unparseable config)                             | done, `50564adda`                                                     |
+| Orchestration revert caused by v4 merge                                                   | fixed, `3b1ca1312`                                                    |
+| AGENTS.md pointer to the audit + two smoke-test rules                                     | done, `c49527537`                                                     |
+| Live e2e smoke for custom dotted-id across Codex + ClaudeCode + OpenCode                  | done, `b7f7410db`, mutation-checked against `b2cc5f8c4` + `40f9210d9` |
+| Settings caveat still claimed ClaudeCode 404/501 (disproven 2026-09-28, fixed 2026-09-29) | fixed, all 6 locales                                                  |
+| Live-test binary paths overridable (`ORCA_CODEX_BIN` etc.)                                | done, audit round 3                                                   |
+| Catalog live suite: kxpms unreachable throws; local unreachable skips                     | done, round 4 then `081e538f4`                                        |
+| Daily CI cron for the kxpms catalog-drift gate (`kaixuan-provider-preset-live.yml`)       | done, audit round 4                                                   |
 
 `origin/main` and `origin/feat/kaixuan-v4-custom-providers` sit at `6b6a3dac9` after the audit-round-3 push. No uncommitted work remains on the branch's primary files (`.DS_Store` in
 `docs/bug-reproductions/` is untracked junk and belongs nowhere; the
@@ -122,11 +123,11 @@ the product on 2026-09-29 found `kaixuanCaveat` still carrying the disproven
 shipped string never was. Re-proved the underlying fact first rather than
 trusting either the old claim or the new one:
 
-| Endpoint | `127.0.0.1:8782` | `llm.kxpms.cn` |
-|---|---|---|
-| `POST /v1/messages` | 200, real reply | 200, real reply |
-| `POST /v1/responses` | 200, real reply | 200, real reply |
-| `GET /v1/models` | 200 | 200 (601 models) |
+| Endpoint             | `127.0.0.1:8782` | `llm.kxpms.cn`   |
+| -------------------- | ---------------- | ---------------- |
+| `POST /v1/messages`  | 200, real reply  | 200, real reply  |
+| `POST /v1/responses` | 200, real reply  | 200, real reply  |
+| `GET /v1/models`     | 200              | 200 (601 models) |
 
 Both gateways speak both protocols, so the string now says that and keeps the
 caveat that is actually true (blank inline key → env reference → the launching
@@ -138,7 +139,7 @@ The live e2e suite's three binary paths were hardcoded, including a
 date-stamped `/tmp` constant that macOS reaps — it would have rotted into a
 permanent failure that reads like a code defect. They are now
 `ORCA_CODEX_BIN` / `ORCA_CLAUDE_BIN` / `ORCA_OPENCODE_BIN` with the same
-defaults. Verified by re-running the suite against a *different* codex install
+defaults. Verified by re-running the suite against a _different_ codex install
 (3/3 pass). A missing binary still throws rather than skipping.
 
 **Nine pre-existing test failures, not caused by this work.** `pnpm test` over
@@ -164,27 +165,32 @@ after you break the guard is not a guard.
 
 ## Open risks
 
-0. **Catalog drift is now CI-gated.** `.github/workflows/kaixuan-provider-preset-live.yml`
-   schedules `provider-preset-model-catalog.live.test.ts` daily (UTC 04:37) +
-   manual `workflow_dispatch`. The workflow scopes the suite to the kxpms case
-   via `vitest -t 'every catalog entry exists on the kxpms gateway'` because a
-   github-hosted runner cannot reach `127.0.0.1:8782`. Required repository
+0. **Catalog drift is CI-gated for kxpms.** `.github/workflows/kaixuan-provider-preset-live.yml`
+   schedules `provider-preset-model-catalog.live.test.ts` daily (UTC 04:37) and
+   on `workflow_dispatch`. The workflow scopes the suite with `vitest -t 'kxpms'`.
+   That selects the kxpms `/v1/models` existence check and the three kxpms
+   per-path probes (`/v1/chat/completions`, `/v1/responses`, `/v1/messages`).
+   The local-gateway cases stay in the file for a manual dev-box run. A
+   GitHub-hosted runner cannot reach `127.0.0.1:8782`. Required repository
    secret: `KAIXUAN_GATEWAY_KEY` (a valid bearer for `llm.kxpms.cn` /
-   `127.0.0.1:8782`); the workflow feeds it in as `ORCA_KAIXUAN_KEY`. The
-   catalog test was made fail-closed in audit round 4 — both branches now
-   throw on unreachable, so "we didn't look" no longer passes for "the
-   catalog is fine". The dotted-id e2e stays opt-in (its bar is writer shape,
-   not drift probing). With key set: 1 case run, expected to pass; without
-   key: 1 case throws on auth, which is the right CI signal.
+   `127.0.0.1:8782`); the workflow feeds it in as `ORCA_KAIXUAN_KEY`.
+   Current fail-closed behavior is split. An unreachable kxpms gateway throws
+   `kxpms gateway unreachable — cannot validate the catalog`. An unreachable
+   local gateway returns without failing, because a stopped dev gateway is not
+   evidence that the catalog is wrong. Round 4 described both branches as
+   throwing; `081e538f4` changed the local branch to skip. The dotted-id e2e
+   stays opt-in (its bar is writer shape, not drift probing). With the key set,
+   the kxpms filter runs those four cases against the current 14 catalog ids.
+   Without the key, the live cases throw on auth.
 
 1. **Custom dotted-id path has been live-CLI verified across Codex + ClaudeCode
-   + OpenCode.** `b7f7410db` (test) + `docs/bug-reproductions/kaixuan-provider-preset-dotted-id-live-audit.md`
-   (doc) drive a registry entry (`glm-5.2`, custom base URLs, custom model
-   subset) through the real binaries from isolated HOME. The test is opt-in
-   (`ORCA_LIVE_KAIXUAN_AUDIT=1`) and mutation-checked: reverting either `b2cc5f8c4`
-   (env_key clash) or `40f9210d9` (dotted id header) turns the Codex case
-   red. The live smoke stays opt-in because it needs a real bearer token and
-   the local kxpms gateway; CI without those should not fail.
+   - OpenCode.** `b7f7410db` (test) + `docs/bug-reproductions/kaixuan-provider-preset-dotted-id-live-audit.md`
+     (doc) drive a registry entry (`glm-5.2`, custom base URLs, custom model
+     subset) through the real binaries from isolated HOME. The test is opt-in
+     (`ORCA_LIVE_KAIXUAN_AUDIT=1`) and mutation-checked: reverting either `b2cc5f8c4`
+     (env_key clash) or `40f9210d9` (dotted id header) turns the Codex case
+     red. The live smoke stays opt-in because it needs a real bearer token and
+     the local kxpms gateway; CI without those should not fail.
 
 2. **Apply-shape tests prove the writer, not the consumer.** A config that
    parses cleanly can still 401 against a real gateway (see `b2cc5f8c4`'s
@@ -213,8 +219,8 @@ after you break the guard is not a guard.
 ## If you pick this up
 
 Do not re-run the audits already recorded in the audit doc. The live e2e smoke
-at `src/main/kaixuan-provider-preset-dotted-id-live.test.ts` covers what was risk
-1. Open risks left:
+at `src/main/kaixuan-provider-preset-dotted-id-live.test.ts` covers the closed
+risk. Remaining open risks:
 
 - The kxpms gateway lists `glm-5.2` in `/v1/models` and serves it on
   `/v1/messages` + `/v1/chat/completions` but returns 503 on `/v1/responses`.
@@ -284,7 +290,7 @@ their config arriving in `.jsonc` form.
 **No i18n changes in `aac9ceae9` itself.** `kaixuanApiKeyDescription` value
 stays in its long English text; the renderer description in
 `src/renderer/src/components/settings/accounts-pane-kaixuan-header.tsx` was
-*not* touched by `aac9ceae9`. Translation work is a separate P1.
+_not_ touched by `aac9ceae9`. Translation work is a separate P1.
 
 ### T3 — i18n follow-up (`029dbb726`, on this branch)
 

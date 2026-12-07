@@ -14,14 +14,14 @@ name: Kaixuan provider preset — live catalog
 # gateway on 127.0.0.1:8782 — and the test's audit bar is "writer shape",
 # not "CI drift probe". Keep it opt-in for the manual macOS audit pass.
 #
-# Why filter the suite by test name and not run the whole file: after the
-# 2026-09-29 fail-closed change, both gateway cases throw on unreachable.
-# A github-hosted runner cannot reach 127.0.0.1:8782, so the local case
-# would always error and defeat the whole point. The kxpms endpoint is
-# the authoritative catalog-drift probe. On 2026-12-07 evening kxpms
-# `/v1/models` returned 14 ids on three consecutive fetches, and the
-# checked-in catalog matches that list. The local gateway answered 401 to
-# the same probe, so this job still filters to kxpms.
+# Why filter the suite by test name and not run the whole file: kxpms is
+# the authoritative catalog-drift probe, and a GitHub-hosted runner cannot
+# reach 127.0.0.1:8782. The local cases skip when that gateway is
+# unreachable, so they would not fail the job, but they also cannot prove
+# the catalog on CI. `-t kxpms` keeps the scheduled run on the reachable
+# gateway. On 2026-12-07 evening kxpms `/v1/models` returned 14 ids on
+# three consecutive fetches, and the checked-in catalog matches that list.
+# The local gateway answered 401 to the same probe.
 #
 # Why UTC 04:37: spreads load away from the existing scheduled workflows
 # (clock-skew '17 * * * *', computer-e2e '0 6 * * *', node-next-compat
