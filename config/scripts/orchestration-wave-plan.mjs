@@ -391,9 +391,48 @@ export function compilePlan(plan) {
         ledger: ledgerEntryFor(task, launch, { base: taskBase, argv })
       })
     }
+
+    // Barriers only gate transitions between waves. The final wave has nothing after it.
+    if (wave < maxWave) {
+      steps.push(barrierStep(wave))
+    }
   }
 
   return { errors, warnings, waves, steps }
+}
+
+const BARRIER_TYPES = 'worker_done,escalation,question'
+const BARRIER_TIMEOUT_MS = '3600000'
+
+function barrierStep(wave) {
+  const argv = [
+    'orca',
+    'orchestration',
+    'check',
+    '--wait',
+    '--types',
+    BARRIER_TYPES,
+    '--timeout-ms',
+    BARRIER_TIMEOUT_MS,
+    '--terminal',
+    '$RUN_COORDINATOR',
+    '--json'
+  ]
+  return {
+    wave,
+    task: null,
+    kind: 'barrier-wait',
+    dispatchVar: `BARRIER_${wave}`,
+    argv,
+    ledger: {
+      event: 'note',
+      task: null,
+      dispatch: null,
+      wave,
+      state: 'ready',
+      nextAction: argv
+    }
+  }
 }
 
 function shellQuote(part) {
@@ -485,6 +524,17 @@ const PREAMBLE = (ledgerPath) =>
       'if(r?.gate?.id){e.gate={id:r.gate.id,resolved:false}}' +
       'process.stdout.write(JSON.stringify({...e,run,task,runtimeTaskId}))\' "$1" "$2" "$3" "$4" "$5" \\',
     '    | node "$LEDGER" record --stdin',
+    '}',
+    '',
+    '# Barrier receipts only carry `ok`. Record that before deciding whether the next wave may start.',
+    '__orca_barrier_ledger() {',
+    "  node -e 'const [run,receipt,raw]=process.argv.slice(1);" +
+      'const j=JSON.parse(receipt);' +
+      'const e=JSON.parse(raw);' +
+      'e.outcome=j?.ok?"ok":"failed";' +
+      'e.state=j?.ok?"ready":"failed";' +
+      'process.stdout.write(JSON.stringify({...e,run}))\' "$1" "$2" "$3" \\',
+    '    | node "$LEDGER" record --stdin',
     '}'
   ].join('\n')
 
@@ -519,6 +569,25 @@ export function renderShell(steps) {
         lines.push(')"')
         lines.push(`${step.assignTo}_RECEIPT="$(${command})"`)
         lines.push(`${step.assignTo}="$(__orca_task_id "$${step.assignTo}_RECEIPT")"`)
+        continue
+      }
+      if (step.kind === 'barrier-wait') {
+        const nextWave = wave + 1
+        lines.push(`# barrier: wait for wave ${wave} to settle before wave ${nextWave} starts`)
+        lines.push(`${step.dispatchVar}="$(${command})"`)
+        lines.push(
+          `__orca_barrier_ledger "$RUN_ID" "$${step.dispatchVar}" ${shellQuote(
+            JSON.stringify(step.ledger)
+          )}`
+        )
+        lines.push(
+          `if ! node -e 'const j=JSON.parse(process.argv[1]);process.exit(j?.ok ? 0 : 1)' "$${step.dispatchVar}"; then`
+        )
+        lines.push(
+          `  echo "wave ${wave} barrier failed: previous wave did not settle cleanly; stopping before wave ${nextWave}" >&2`
+        )
+        lines.push('  exit 1')
+        lines.push('fi')
         continue
       }
       const receiptVar = step.dispatchVar ?? step.gateVar

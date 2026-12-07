@@ -17,7 +17,14 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
 /** Events the ledger understands. Anything else is stored verbatim and only affects the tree. */
-export const LEDGER_EVENTS = ['worker-start', 'worker-done', 'gate-create', 'gate-resolve', 'note']
+export const LEDGER_EVENTS = [
+  'worker-start',
+  'worker-done',
+  'gate-create',
+  'gate-resolve',
+  'note',
+  'merge-result'
+]
 
 /** Task states that end a Task's lifecycle; everything else can still block a dependant. */
 const TERMINAL_TASK_STATES = new Set(['completed', 'failed', 'circuit_broken'])
@@ -61,7 +68,11 @@ export function normalizeEntry(raw) {
     deps: Array.isArray(raw.deps) ? raw.deps : [],
     filesModified: Array.isArray(raw.filesModified) ? raw.filesModified : [],
     reportPath: raw.reportPath ?? null,
-    gate: raw.gate ?? null
+    gate: raw.gate ?? null,
+    resultingCommit: raw.resultingCommit ?? null,
+    mergeOrder: Number.isInteger(raw.mergeOrder) ? raw.mergeOrder : null,
+    conflictReason: raw.conflictReason ?? null,
+    base: raw.base ?? null
   }
   if (!LEDGER_EVENTS.includes(entry.event)) {
     throw new Error(`Unknown ledger event: ${entry.event}`)
@@ -110,6 +121,11 @@ export function appendEntry(path, entry) {
 export function foldLedger(entries) {
   const tasks = new Map()
   for (const entry of entries) {
+    // Merge results are a post-run trail, not a task state transition. Folding them would let a
+    // later merge-result overwrite the worker-done verdict the merge gate already consumed.
+    if (entry.event === 'merge-result') {
+      continue
+    }
     const id = entry.task ?? entry.dispatch
     if (!id) {
       continue

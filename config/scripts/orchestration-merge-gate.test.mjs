@@ -12,11 +12,17 @@ import {
   computeMergeReadiness,
   executeMerge,
   inspectRepository,
+  recordMergeResults,
   renderMerge,
   renderVerify,
   runGit
 } from './orchestration-merge-gate.mjs'
-import { buildView, normalizeEntry } from './orchestration-schedule-ledger.mjs'
+import {
+  buildView,
+  foldLedger,
+  normalizeEntry,
+  parseLedger
+} from './orchestration-schedule-ledger.mjs'
 
 /** The ledger's folding contract takes normalized entries, which is what a real ledger holds. */
 function entryWithTs(overrides) {
@@ -638,5 +644,23 @@ describe('merge execution against a real repository', () => {
   it('says so plainly when the run left nothing to merge', () => {
     expect(renderMerge(buildMergePlan(viewOf([]), repo, 'main'), repo)).toContain('MERGE PLAN')
     expect(renderVerify(computeMergeReadiness(viewOf([]).folded))).toContain('(no audit recorded)')
+  })
+
+  it('records the merge commit without rewriting the worker-done verdict', () => {
+    featureBranch('feature/a', { 'src/a.ts': 'a\n' })
+    const entries = [IMPL_A, PASSING_AUDIT].map(entryWithTs)
+    const plan = buildMergePlan(buildView(entries), repo, 'main')
+    const outcome = executeMerge(plan, repo)
+    expect(outcome.conflict).toBeNull()
+    expect(outcome.mergeRecords).toHaveLength(1)
+    expect(outcome.mergeRecords[0].resultingCommit).toMatch(/^[0-9a-f]{7,}$/)
+
+    const ledgerPath = join(repo, 'ledger.jsonl')
+    writeFileSync(ledgerPath, `${entries.map((entry) => JSON.stringify(entry)).join('\n')}\n`)
+    recordMergeResults(ledgerPath, 'run_test', outcome, 'main')
+    const recorded = parseLedger(execFileSync('cat', [ledgerPath], { encoding: 'utf8' }))
+    expect(recorded.some((entry) => entry.event === 'merge-result')).toBe(true)
+    const folded = foldLedger(recorded)
+    expect(folded.tasks.find((task) => task.id === 'audit_a')?.verdict).toBe(PASSING_AUDIT.verdict)
   })
 })

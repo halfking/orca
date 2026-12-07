@@ -289,6 +289,18 @@ describe('compiling a plan into commands', () => {
       .map((step) => step.task)
     expect(starts).toEqual(['impl_a', 'impl_b', 'audit_a', 'audit_b'])
     expect(result.steps.find((step) => step.kind === 'gate-create').wave).toBe(2)
+    const barriers = result.steps.filter((step) => step.kind === 'barrier-wait')
+    expect(barriers.map((step) => step.wave)).toEqual([0, 1])
+    expect(result.steps.at(-1).kind).not.toBe('barrier-wait')
+  })
+
+  it('stops the generated script when a wave barrier receipt is not ok', () => {
+    const script = renderShell(compilePlan(plan()).steps)
+    expect(script).toContain('BARRIER_0=')
+    expect(script).toContain('--terminal')
+    expect(script).toContain('"$RUN_COORDINATOR"')
+    expect(script).toContain('wave 0 barrier failed')
+    expect(script).toContain('exit 1')
   })
 
   it('passes dependencies as the shell variables holding real Task ids', () => {

@@ -109,6 +109,34 @@ describe('ledger parsing', () => {
     expect(() => normalizeEntry({ run: RUN, event: 'merge-now' })).toThrow(/Unknown ledger event/)
   })
 
+  it('keeps merge-result fields that a post-mortem needs', () => {
+    const entry = normalizeEntry({
+      run: RUN,
+      event: 'merge-result',
+      task: 'impl_a',
+      branch: 'feature/a',
+      resultingCommit: 'abc1234',
+      mergeOrder: 1,
+      outcome: 'merged'
+    })
+    expect(entry.resultingCommit).toBe('abc1234')
+    expect(entry.mergeOrder).toBe(1)
+  })
+
+  it('does not let a merge-result overwrite the worker-done verdict', () => {
+    const folded = foldLedger([
+      entry({ task: 'audit_a', event: 'worker-done', verdict: 'pass', role: 'auditor' }),
+      entry({
+        task: 'audit_a',
+        event: 'merge-result',
+        branch: 'feature/a',
+        outcome: 'merged',
+        resultingCommit: 'abc1234'
+      })
+    ])
+    expect(folded.tasks.find((task) => task.id === 'audit_a')?.verdict).toBe('pass')
+  })
+
   it('requires a run id', () => {
     expect(() => normalizeEntry({ event: 'note' })).toThrow(/"run"/)
   })

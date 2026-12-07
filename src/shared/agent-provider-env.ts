@@ -170,9 +170,10 @@ export const AGENT_PROVIDER_ENV: AgentProviderEnvMap = {
     notes: 'Continue.dev reads standard OpenAI env vars.'
   },
   cursor: {
-    apiKeyEnvVar: 'OPENAI_API_KEY',
+    apiKeyEnvVar: 'CURSOR_API_KEY',
     baseUrlEnvVar: 'OPENAI_BASE_URL',
-    notes: 'Cursor reads standard OpenAI env vars for OpenAI-compatible providers.'
+    notes:
+      'cursor-agent reads CURSOR_API_KEY (`cursor-agent --help`: --api-key can also use CURSOR_API_KEY), not OPENAI_API_KEY.'
   },
   droid: {
     apiKeyEnvVar: 'FACTORY_API_KEY',

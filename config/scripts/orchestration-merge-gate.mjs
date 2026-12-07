@@ -13,7 +13,7 @@
 //
 // Usage:
 //   orchestration-merge-gate.mjs verify --ledger <path> [--json]
-//   orchestration-merge-gate.mjs merge  --ledger <path> --repo <path> --base <ref> [--execute] [--json]
+//   orchestration-merge-gate.mjs merge  --ledger <path> --repo <path> --base <ref> [--execute] [--rebase] [--record-to <ledger>] [--json]
 
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -201,10 +201,13 @@ export function executeMerge(plan, repo, { rebase = false } = {}) {
   // Merge where the base branch already lives rather than trying to check it out and failing.
   const target = findBaseWorktree(repo, base) ?? repo
   const merged = []
+  const mergeRecords = []
   const todo = plan.steps.filter((step) => !step.alreadyMerged)
   if (todo.length > 0 && !plan.inspection.worktreeClean) {
     return {
       merged,
+      mergeRecords,
+      aborted: null,
       conflict: null,
       outcome: `refused: the worktree holding ${base} has uncommitted changes`
     }
@@ -213,6 +216,8 @@ export function executeMerge(plan, repo, { rebase = false } = {}) {
     // Saying "all branches merged" for an empty plan would be a success claim about nothing.
     return {
       merged,
+      mergeRecords,
+      aborted: null,
       conflict: null,
       outcome: plan.steps.length === 0 ? 'nothing to merge' : 'already merged'
     }
@@ -221,6 +226,8 @@ export function executeMerge(plan, repo, { rebase = false } = {}) {
     if (!step.exists) {
       return {
         merged,
+        mergeRecords,
+        aborted: { branch: step.branch, reason: 'branch is missing', task: step.task },
         conflict: { branch: step.branch, reason: 'branch is missing', detail: '' },
         outcome: 'conflict'
       }
@@ -235,7 +242,17 @@ export function executeMerge(plan, repo, { rebase = false } = {}) {
         ['merge', '--no-ff', '-m', `merge ${step.branch} (task ${step.task})`, step.branch],
         target
       )
+      const resultingCommit = runGit(['rev-parse', 'HEAD'], target)
       merged.push(step.branch)
+      mergeRecords.push({
+        branch: step.branch,
+        base,
+        task: step.task,
+        mergeOrder: step.order,
+        resultingCommit,
+        outcome: 'merged',
+        conflictReason: null
+      })
     } catch (error) {
       gitSucceeds(['merge', '--abort'], target)
       gitSucceeds(['rebase', '--abort'], target)
@@ -243,12 +260,53 @@ export function executeMerge(plan, repo, { rebase = false } = {}) {
       gitSucceeds(['checkout', base], target)
       return {
         merged,
+        mergeRecords,
+        aborted: { branch: step.branch, reason: 'conflict', task: step.task },
         conflict: { branch: step.branch, reason: 'conflict', detail: String(error.message) },
         outcome: 'conflict'
       }
     }
   }
-  return { merged, conflict: null, outcome: 'merged' }
+  return { merged, mergeRecords, aborted: null, conflict: null, outcome: 'merged' }
+}
+
+export function recordMergeResults(ledgerPath, run, outcome, base) {
+  const written = []
+  for (const record of outcome.mergeRecords ?? []) {
+    appendEntry(
+      ledgerPath,
+      normalizeEntry({
+        ts: new Date().toISOString(),
+        run,
+        event: 'merge-result',
+        task: record.task,
+        branch: record.branch,
+        base,
+        mergeOrder: record.mergeOrder,
+        resultingCommit: record.resultingCommit,
+        outcome: record.outcome,
+        conflictReason: record.conflictReason
+      })
+    )
+    written.push({ branch: record.branch, kind: 'merged' })
+  }
+  if (outcome.aborted) {
+    appendEntry(
+      ledgerPath,
+      normalizeEntry({
+        ts: new Date().toISOString(),
+        run,
+        event: 'merge-result',
+        task: outcome.aborted.task ?? null,
+        branch: outcome.aborted.branch,
+        base,
+        outcome: 'aborted',
+        conflictReason: outcome.aborted.reason
+      })
+    )
+    written.push({ branch: outcome.aborted.branch, kind: 'aborted' })
+  }
+  return written
 }
 
 export function renderVerify(result) {
@@ -404,7 +462,8 @@ function main() {
     process.exitCode = 1
     return
   }
-  const view = buildView(readLedger(ledgerPath))
+  const entries = readLedger(ledgerPath)
+  const view = buildView(entries)
 
   if (command === 'verify') {
     const result = computeMergeReadiness(view.folded)
@@ -445,6 +504,18 @@ function main() {
   }
 
   const outcome = executeMerge(plan, repo, { rebase: args.rebase === true })
+  if (args['record-to']) {
+    const run = entries.find((entry) => entry.run)?.run
+    if (!run) {
+      process.stderr.write('cannot record merge results: ledger has no run id\n')
+      process.exitCode = 1
+      return
+    }
+    const written = recordMergeResults(resolve(args['record-to']), run, outcome, base)
+    for (const row of written) {
+      process.stdout.write(`recorded ${row.kind} ${row.branch}\n`)
+    }
+  }
   for (const branch of outcome.merged) {
     process.stdout.write(`merged ${branch}\n`)
   }

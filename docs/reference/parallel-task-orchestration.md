@@ -37,7 +37,7 @@ L4 合并层  合并协议 + 合并脚本（rebase → 回归 → 合入 → 冲
 | #   | 原子需求                   | 可验收判据                                                                                                                                   |
 | --- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | R1  | 多个任务并行推进时互不干扰 | 每个并行任务有独立工作区；写集（will-edit files）两两不交或已知重叠；共享副作用（端口/容器/DB）被显式分配                                    |
-| R2  | 同步推进                   | 任务之间用 `--deps` 建模；波次边界显式；"谁在等谁"可枚举，无隐藏阻塞                                                                         |
+| R2  | 同步推进                   | 任务之间用 `--deps` 建模；编译器在非最终波次后插入 `check --wait` 屏障，前一波未结算不得进入下一波                                           |
 | R3  | 分别的审计与测试           | 审计与测试是**独立 Dispatch**，独立上下文、独立模型；审计者对实现分支**只读**；每个任务产出一条机器可判定的 verdict                          |
 | R4  | 合并                       | 合并顺序由写集重叠度与 verdict 决定；合并前 rebase 到最新基线；合并后跑回归；冲突有明确归属人                                                |
 | R5  | 不同角色用不同模型         | 角色→(agent, model, effort) 矩阵事先声明，落进调度记录；实际生效值以 `launch.effective` 为准，不以请求参数为准                               |
@@ -733,7 +733,7 @@ orca orchestration task-create --spec "<spec>" --deps '[]' --json
 orca orchestration task-list --ready --brief --json  # 唯一事实来源
 orca orchestration worker-start --task <id> --worktree new-child --name <n> \
     --base-branch <ref> --agent codex --model <id> --effort high --json
-orca orchestration check --wait --types "worker_done,escalation,question" --timeout-ms 900000 --json
+orca orchestration check --wait --types "worker_done,escalation,question" --timeout-ms 900000 --terminal <coordinator> --json
 orca orchestration worker-list --run <id> --terminal-state reclaimable --json
 orca orchestration gate-create --task <id> --question "<q>" --options '["pass","fail"]' --json
 orca orchestration gate-resolve --gate <id> --choice pass --json

@@ -180,6 +180,16 @@ describe('agent-provider-env (v4 → all-agents extension)', () => {
     })
   })
 
+  it('cursor uses CURSOR_API_KEY, not OPENAI_API_KEY (mutation guard)', () => {
+    // Why: cursor-agent --help names CURSOR_API_KEY. Mapping OPENAI_API_KEY
+    // would leave the subprocess without the credential it actually reads.
+    const env = buildAgentProviderEnv('cursor', 'https://api.kxpms.cn/v1', 'sk-cursor')
+    expect(env).toEqual({
+      CURSOR_API_KEY: 'sk-cursor',
+      OPENAI_BASE_URL: 'https://api.kxpms.cn/v1'
+    })
+  })
+
   it('pi uses anthropic env-var names, not openai (mutation guard)', () => {
     // Why: pi defaults to anthropic protocol. If a future edit renames
     // these to OPENAI_API_KEY / OPENAI_BASE_URL pi will read no creds.
