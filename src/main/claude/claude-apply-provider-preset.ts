@@ -20,6 +20,7 @@ import { join } from 'node:path'
 import { homedir } from 'node:os'
 import {
   KAIXUAN_PRESETS,
+  providerPresetWriteRejection,
   type KaixuanPresetId,
   type ProviderPresetDefinition
 } from '../../shared/provider-preset-types'
@@ -41,6 +42,10 @@ export function resolveClaudeConfigDir(configDirName = '.claude'): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isMissingFile(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
 /** Pure helper — exposed for testing. Apply (or remove) a provider preset's
@@ -113,13 +118,44 @@ export async function applyClaudeProvider(
 ): Promise<ClaudeApplyResult> {
   const configDir = resolveClaudeConfigDir(options?.configDirName ?? '.claude')
   const configPath = join(configDir, 'settings.json')
+  if (provider !== null) {
+    const rejection = providerPresetWriteRejection(provider)
+    if (rejection !== null) {
+      return { agentId: 'claude', configPath, providerId: provider.id, error: rejection }
+    }
+  }
   try {
     await mkdir(configDir, { recursive: true })
     let current: unknown = {}
+    let raw: string | null = null
     try {
-      current = JSON.parse(await readFile(configPath, 'utf-8'))
-    } catch {
-      current = {}
+      raw = await readFile(configPath, 'utf-8')
+    } catch (error) {
+      if (!isMissingFile(error)) {
+        throw error
+      }
+    }
+    if (raw !== null) {
+      try {
+        current = JSON.parse(raw)
+      } catch (error) {
+        // Same hazard as OpenCode: a parse failure used to become `{}` and the
+        // rewrite replaced every other settings.json key the user owned.
+        return {
+          agentId: 'claude',
+          configPath,
+          providerId: provider?.id ?? null,
+          error: `Refusing to overwrite ${configPath}: existing file is not valid JSON (${error instanceof Error ? error.message : String(error)}). Fix or move the file, then retry.`
+        }
+      }
+      if (!isRecord(current)) {
+        return {
+          agentId: 'claude',
+          configPath,
+          providerId: provider?.id ?? null,
+          error: `Refusing to overwrite ${configPath}: existing file is not a JSON object. Fix or move the file, then retry.`
+        }
+      }
     }
     const next = applyProviderToClaudeSettings(current, provider, options?.apiKey ?? null)
     await writeFile(configPath, `${JSON.stringify(next, null, 2)}\n`, 'utf-8')

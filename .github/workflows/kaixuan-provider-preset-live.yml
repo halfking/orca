@@ -18,9 +18,10 @@ name: Kaixuan provider preset — live catalog
 # 2026-09-29 fail-closed change, both gateway cases throw on unreachable.
 # A github-hosted runner cannot reach 127.0.0.1:8782, so the local case
 # would always error and defeat the whole point. The kxpms endpoint is
-# the authoritative catalog-drift probe — it ships the same 10 ids the
-# local gateway serves (verified 2026-09-29), and the local case stays
-# in the suite for the manual dev-box audit pass.
+# the authoritative catalog-drift probe. On 2026-12-07 evening kxpms
+# `/v1/models` returned 14 ids on three consecutive fetches, and the
+# checked-in catalog matches that list. The local gateway answered 401 to
+# the same probe, so this job still filters to kxpms.
 #
 # Why UTC 04:37: spreads load away from the existing scheduled workflows
 # (clock-skew '17 * * * *', computer-e2e '0 6 * * *', node-next-compat
@@ -80,8 +81,7 @@ jobs:
           # because the runner cannot reach 127.0.0.1:8782; the local cases
           # stay in the file for the manual dev-box audit pass.
           #
-          # Cost note: 4 kxpms tests × ~10 ids each at ~500 ms = ~20 s of
-          # probe time on top of the install step; well inside the 5-minute
-          # job timeout.
+          # Cost note: 4 kxpms tests × 14 ids. The 2026-12-07 local run of the
+          # whole live file took about 60 s, inside the 5-minute job timeout.
           pnpm exec vitest run --config config/vitest.config.ts \
             src/shared/provider-preset-model-catalog.live.test.ts -t 'kxpms'

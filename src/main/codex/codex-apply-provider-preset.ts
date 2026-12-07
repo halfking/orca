@@ -29,7 +29,7 @@ import {
 } from './configuration/toml/config-toml-runtime-owned-sections'
 import { joinPreservingTrailingNewline } from './configuration/toml/config-toml-line-scan'
 import type { KaixuanPresetId, ProviderPresetDefinition } from '../../shared/provider-preset-types'
-import { KAIXUAN_PRESETS } from '../../shared/provider-preset-types'
+import { KAIXUAN_PRESETS, providerPresetWriteRejection } from '../../shared/provider-preset-types'
 
 type CodexApplyResult = {
   agentId: 'codex'
@@ -228,6 +228,12 @@ export async function applyCodexProvider(
   options?: { apiKey?: string | null }
 ): Promise<CodexApplyResult> {
   const configPath = join(getSystemCodexHomePath(), 'config.toml')
+  if (provider !== null) {
+    const rejection = providerPresetWriteRejection(provider)
+    if (rejection !== null) {
+      return { agentId: 'codex', configPath, providerId: provider.id, error: rejection }
+    }
+  }
   try {
     await mkdir(dirname(configPath), { recursive: true })
     let current = ''
@@ -274,10 +280,7 @@ function escapeTomlBasicString(value: string): string {
     .replace(/\r/g, '\\r')
 }
 
-// Why: keep the v3-era entry points as thin wrappers around the new generic
-// functions so anything that still imports the old symbols (existing tests,
-// external callers) compiles. Renderer and IPC are migrated in this same
-// change to the new shape; these wrappers exist for downstream type-checking.
+// v3 entry points stay as thin wrappers for existing callers.
 export function applyCodexKaixuanPreset(
   presetId: KaixuanPresetId | null,
   options?: { apiKey?: string | null }

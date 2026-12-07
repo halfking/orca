@@ -78,25 +78,27 @@ export type ProviderPresetDefinition = {
 /**
  * 两个 preset 共用的 model 目录。
  *
- * 每一项都对照两个网关的实时 `/v1/models` 核对过（2026-11-30）：
- * kxpms 当前返回 11 个 model，下表即该清单（当日早些时候出现过的
- * deepseek-v4-1-flash-1017 / sensenova-6.8-flash-lite 已再度下线，不收录）。
- * 上一版目录（glm-5.1/5.2、gpt-5.4/5.5、mimo-v2.5* 等）已从网关下线，
- * 挑选它们会在调用时 404/429。
+ * 每一项都对照 kxpms 网关的实时 `/v1/models` 核对过（2026-12-07 晚间连续三次清单一致）：
+ * kxpms 当前返回 14 个 model，下表即该清单。claude-haiku-5-5、gpt-6.1-terra、
+ * sensenova-6.8-flash-lite 已不在清单中，不收录。本地网关 `127.0.0.1:8782`
+ * 这次返回 401，未据此改表。上一版目录里已下线的 id 挑选后会在调用时失败。
  * 新增条目前请先跑 `src/shared/provider-preset-model-catalog.live.test.ts`
  * （默认 skip，用 ORCA_LIVE_GATEWAY_TESTS=1 显式开启）复核。
- * 注意：网关在并发探测下会对部分请求抖出 429/503/400，顺序重试通常即过。
+ * 注意：2026-12-07 晚间的路径探测出现超时、503 和 429；这些结果没有用来改这份清单。
  */
 const KAIXUAN_MODEL_IDS: readonly string[] = [
   'claude-fable-5-2',
-  'claude-haiku-5-5',
   'claude-opus-5-5',
   'claude-sonnet-5-5',
   'deepseek-v4.1-flash',
   'glm-5.3',
   'glm-5.3-flash',
+  'gpt-5.6-sol',
+  'gpt-5.6-terra',
+  'gpt-6-astra',
   'gpt-6.1-sol',
-  'gpt-6.1-terra',
+  'grok-4.6',
+  'grok-4.7',
   'minimax-m3',
   'minimax-m3.1-flash'
 ]
@@ -146,6 +148,22 @@ const SAFE_ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/u
  *  the documented v4 UI example `glm-5.2` used to be unapplicable. */
 export function isProviderPresetIdInterpolationSafe(id: string): boolean {
   return INTERPOLATABLE_PROVIDER_ID_PATTERN.test(id)
+}
+
+/** Null when the definition can be written. Otherwise the rejection reason.
+ *  Callers include the IPC boundary and the three apply writers, because a
+ *  direct apply call never passes through the settings dialog. */
+export function providerPresetWriteRejection(provider: ProviderPresetDefinition): string | null {
+  if (!isProviderPresetIdInterpolationSafe(provider.id)) {
+    return `provider id is not interpolation-safe: ${provider.id}`
+  }
+  if (
+    typeof provider.modelProviderName !== 'string' ||
+    !isProviderPresetIdInterpolationSafe(provider.modelProviderName)
+  ) {
+    return 'provider modelProviderName is not interpolation-safe'
+  }
+  return null
 }
 
 /** True when `name` is a portable environment variable name — it is written

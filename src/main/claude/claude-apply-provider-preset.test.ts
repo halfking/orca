@@ -172,6 +172,25 @@ describe('claude-apply-provider-preset', () => {
     expect(readActiveClaudeProvider(settings, REGISTRY)).toBeNull()
   })
 
+  it('refuses to overwrite a malformed settings.json instead of wiping it', async () => {
+    const configDir = join(workingHome, '.claude')
+    mkdirSync(configDir, { recursive: true })
+    const configPath = join(configDir, 'settings.json')
+    const broken = '{\n  "env": { "KEEP": "me"\n'
+    writeFileSync(configPath, broken, 'utf-8')
+
+    const result = await applyClaudeProvider(GLM_PROVIDER)
+
+    expect(result.error).toBeTruthy()
+    expect(readFileSync(configPath, 'utf-8')).toBe(broken)
+  })
+
+  it('refuses a provider id that would break the generated config', async () => {
+    const result = await applyClaudeProvider({ ...GLM_PROVIDER, id: 'my"gateway' })
+    expect(result.error).toBe('provider id is not interpolation-safe: my"gateway')
+    expect(existsSync(join(workingHome, '.claude', 'settings.json'))).toBe(false)
+  })
+
   it('applyProviderToClaudeSettings is pure for custom providers', () => {
     const input = { env: { KEEP: 'me' } }
     const next = applyProviderToClaudeSettings(input, GLM_PROVIDER)

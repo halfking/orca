@@ -14,6 +14,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   KAIXUAN_PRESETS,
+  providerPresetWriteRejection,
   type KaixuanPresetId,
   type ProviderPresetDefinition
 } from '../../shared/provider-preset-types'
@@ -129,6 +130,12 @@ export async function applyOpenCodeProvider(
 ): Promise<OpenCodeApplyResult> {
   const configDir = resolveOpenCodeConfigDirectory(options?.environment ?? process.env)
   const configPath = join(configDir, 'opencode.json')
+  if (provider !== null) {
+    const rejection = providerPresetWriteRejection(provider)
+    if (rejection !== null) {
+      return { agentId: 'opencode', configPath, providerId: provider.id, error: rejection }
+    }
+  }
   try {
     await mkdir(dirname(configPath), { recursive: true })
     let current: unknown = {}

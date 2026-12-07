@@ -30,7 +30,10 @@ import {
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getSystemCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
-import { BUILT_IN_PROVIDER_IDS } from '../../shared/provider-preset-types'
+import {
+  BUILT_IN_PROVIDER_IDS,
+  providerPresetWriteRejection
+} from '../../shared/provider-preset-types'
 
 // Why: defense in depth — renderer is treated as untrusted; cap the registry
 // size so a malicious or buggy renderer can't make us parse megabytes of
@@ -55,6 +58,7 @@ function asKnownProviders(value: unknown): readonly ProviderPresetDefinition[] {
     if (typeof provider.id !== 'string' || provider.id.length === 0) {
       throw new Error('knownProviders entry missing id')
     }
+    assertInterpolatableProvider(provider)
     result.push(provider)
   }
   return result
@@ -72,7 +76,16 @@ function asProviderOrNull(value: unknown): ProviderPresetDefinition | null {
   if (typeof provider.id !== 'string' || provider.id.length === 0) {
     throw new Error('provider missing id')
   }
+  assertInterpolatableProvider(provider)
   return provider
+}
+
+function assertInterpolatableProvider(provider: ProviderPresetDefinition): void {
+  // Renderer input is untrusted. The UI draft check is not the write boundary.
+  const rejection = providerPresetWriteRejection(provider)
+  if (rejection !== null) {
+    throw new Error(rejection)
+  }
 }
 
 function asStringOrNull(value: unknown): string | null | undefined {

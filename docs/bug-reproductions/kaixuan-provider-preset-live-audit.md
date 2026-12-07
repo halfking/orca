@@ -79,7 +79,7 @@ that JSON is valid and every unit test passed. The map is load-bearing.
 - `requires_openai_auth = true` routes the provider through the OpenAI auth flow.
   On a host whose `auth.json` carries `auth_mode: "chatgpt"` the ChatGPT token
   has no scope for the gateway and fails `401 Missing scopes:
-api.responses.write`. Third-party gateways need `false`.
+  api.responses.write`. Third-party gateways need `false`.
 
 ## A UI claim that was factually wrong
 
@@ -94,11 +94,11 @@ carrying the disproven 404/501 sentence, so the audit record had been corrected
 without the product being corrected. Re-verified both endpoints live on
 2026-09-29 before changing the text:
 
-| Endpoint | local `127.0.0.1:8782` | remote `llm.kxpms.cn` |
-|---|---|---|
-| `POST /v1/messages` | 200, real reply | 200, real reply |
-| `POST /v1/responses` | 200, real reply | 200, real reply |
-| `GET /v1/models` | 200 | 200 (601 models) |
+| Endpoint             | local `127.0.0.1:8782` | remote `llm.kxpms.cn` |
+| -------------------- | ---------------------- | --------------------- |
+| `POST /v1/messages`  | 200, real reply        | 200, real reply       |
+| `POST /v1/responses` | 200, real reply        | 200, real reply       |
+| `GET /v1/models`     | 200                    | 200 (601 models)      |
 
 The string now states that both gateways serve both routes and keeps the caveat
 that is actually true — leaving the inline key blank writes an environment
@@ -111,17 +111,17 @@ that caught this.
 
 ## Regression tests
 
-| Test                                                      | Guards                                               |
-| --------------------------------------------------------- | ---------------------------------------------------- |
-| `never emits env_key alongside an inline token`           | Defect 1; verified red against the both-fields shape |
-| `sets requires_openai_auth = false`                       | ChatGPT-auth hijack                                  |
-| `embeds … as experimental_bearer_token, never as api_key` | dropped token                                        |
-| `drops a previously embedded token when switching`        | stale secret surviving a preset switch               |
-| `always writes a non-empty models map`                    | Defect 3; verified red when the map is removed       |
-| `provider-preset-model-catalog.live.test.ts`              | Defect 2; live, skipped by default                   |
-| `a dotted provider id lands as ONE flat model_providers key` | Defect 5; parses the header, so the unquoted shape fails it |
-| `strips a legacy UNQUOTED table left by an earlier Orca version` | backward compat for configs on disk             |
-| `kaixuan-provider-preset-dotted-id-live.test.ts`          | Defects 1 + 5 end-to-end on all three CLIs; opt-in   |
+| Test                                                             | Guards                                                      |
+| ---------------------------------------------------------------- | ----------------------------------------------------------- |
+| `never emits env_key alongside an inline token`                  | Defect 1; verified red against the both-fields shape        |
+| `sets requires_openai_auth = false`                              | ChatGPT-auth hijack                                         |
+| `embeds … as experimental_bearer_token, never as api_key`        | dropped token                                               |
+| `drops a previously embedded token when switching`               | stale secret surviving a preset switch                      |
+| `always writes a non-empty models map`                           | Defect 3; verified red when the map is removed              |
+| `provider-preset-model-catalog.live.test.ts`                     | Defect 2; live, skipped by default                          |
+| `a dotted provider id lands as ONE flat model_providers key`     | Defect 5; parses the header, so the unquoted shape fails it |
+| `strips a legacy UNQUOTED table left by an earlier Orca version` | backward compat for configs on disk                         |
+| `kaixuan-provider-preset-dotted-id-live.test.ts`                 | Defects 1 + 5 end-to-end on all three CLIs; opt-in          |
 
 Both live tests are opt-in, so a plain `pnpm test` runs neither. Run them with:
 
@@ -243,7 +243,7 @@ placeholder is back to the documented `glm-5.2`.
 
 ## What this round did not prove
 
-*Superseded 2026-09-29.* The gap named here — a custom registry entry driven
+_Superseded 2026-09-29._ The gap named here — a custom registry entry driven
 end to end through the real CLIs — is now covered by
 `src/main/kaixuan-provider-preset-dotted-id-live.test.ts`, which runs one
 `glm-5.2` entry through Codex, ClaudeCode and OpenCode from an isolated HOME.
@@ -257,3 +257,27 @@ Still open:
   `~/.codex/config.toml` at `0600`, with no keychain. Flagged, never addressed.
 - **Both live suites are opt-in.** A plain `pnpm test` runs neither, so
   upstream gateway drift and future writer regressions stay invisible to CI.
+
+## 2026-12-07 re-audit
+
+Checked the current tree against the claims above. Codex still omits `env_key`
+when a bearer token is present, and the table header is still quoted. OpenCode
+still refuses an unparseable `opencode.json`. Claude did not: `applyClaudeProvider`
+caught a JSON parse error, substituted `{}`, and rewrote `settings.json`, which
+would drop every other key the user owned. That path now refuses and leaves the
+file byte-identical. The three apply writers also reject an interpolation-unsafe
+`id` or `modelProviderName` before writing; the settings dialog was the only
+earlier check, and a direct apply call never went through it.
+
+kxpms `GET /v1/models` on the evening of 2026-12-07 returned the same 14 ids on
+three consecutive fetches: `claude-fable-5-2`, `claude-opus-5-5`,
+`claude-sonnet-5-5`, `deepseek-v4.1-flash`, `glm-5.3`, `glm-5.3-flash`,
+`gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-6-astra`, `gpt-6.1-sol`, `grok-4.6`,
+`grok-4.7`, `minimax-m3`, `minimax-m3.1-flash`. `claude-haiku-5-5`,
+`gpt-6.1-terra` and `sensenova-6.8-flash-lite` were absent. The checked-in
+OpenCode catalog now matches that list. The same key against
+`http://127.0.0.1:8782/v1/models` returned 401, so the local catalog was not
+re-derived from that host. Per-path probes still saw timeouts, one 503 on
+`glm-5.3` `/v1/responses`, and one 429 on `sensenova-6.8-flash-lite`
+`/v1/messages` while that id was briefly in the list. Those results measure
+call-time availability. They do not change the `/v1/models` membership list.
