@@ -555,13 +555,13 @@ base: origin/main = 102deffa7
 
 **第 17 条是整个 pilot 最贵的一条，而且它让 `merge --execute` 在修好之前不能碰。**
 
-`buildMergePlan` 这样取分支（`config/scripts/orchestration-merge-gate.mjs:130`）：
+当时的 `buildMergePlan` 这样取分支：
 
 ```js
 const branchOf = (id) => view.folded.tasks.find((t) => t.id === id)?.placement?.base ?? null
 ```
 
-`placement.base` 是任务**从哪儿 fork 出来**的。任务**落在哪个分支**在账本里**没有字段可放**——`normalizeEntry` 根本没有 `branch`（`orchestration-schedule-ledger.mjs:44-71`）。于是门禁对每个任务都合它的**父分支**。在真实 run 上它打印出来的计划是：
+`placement.base` 是任务**从哪儿 fork 出来**的。任务**落在哪个分支**在当时的账本里**没有字段可放**——那时的 `normalizeEntry` 没有 `branch`。于是门禁对每个任务都合它的**父分支**。在真实 run 上它打印出来的计划是：
 
 ```text
 ORDER
@@ -593,7 +593,7 @@ MERGE PLAN when placement.base means "landed on" (what the test fixtures emit):
 
 **判据**：一份门禁测试的夹具，如果它的字段含义是**照着实现写的**，那它测的是"实现和自己的假设一致"，不是"实现对"。**先问这个字段在真实写入方眼里是什么意思**，再问夹具怎么填的。
 
-**修法的形状（已落地，见 §4.7.10；本段的取舍过程保留在此）**：`normalizeEntry` 加 `branch` 字段，`foldLedger` 透传，`branchOf` 改读它；**并且在 `branch` 缺失时必须 fail closed，而不是回落到 `placement.base`**——回落到今天这个字段，正是这个缺陷的成因。缺失时该报什么、写 `worker-done` 时谁负责填它，都是要先定下来的设计问题，不是顺手改一行。
+**修法已落地（见 §4.7.10；本段的取舍过程保留在此）。** 当前 `normalizeEntry` 写入 `branch`（`config/scripts/orchestration-schedule-ledger.mjs:58`），`buildMergePlan` 只读 `task.branch`（`config/scripts/orchestration-merge-gate.mjs:135`）。`branch` 缺失时 fail closed，不回落到 `placement.base`。
 
 **另一条边界（实测，非推断）**：worker 终端的环境**不是**从派发里注入的。`buildAgentStartupPlan` 只在 `args.agentEnv` 存在时带上 `env`（`src/shared/agent-launch/startup/tui-agent-startup.ts:105`），而 `agentEnv` 来自 `resolveTuiAgentLaunchEnv(agent, settings)`（内部读 `settings.agentDefaultEnv`，`src/shared/agent-launch/choices/tui-agent-launch-defaults.ts:235,241`）——**Orca 的应用设置**，不是账本派发。所以"用环境变量绕开一份坏的用户配置"在派发链上不成立：临时 `XDG_CONFIG_HOME` 能让命令行探测通过，worker 终端仍会读用户那份原配置。真正的出口是 Orca 设置里的 `agentDefaultEnv.opencode`，那是应用级设置、影响所有 opencode 终端。
 
