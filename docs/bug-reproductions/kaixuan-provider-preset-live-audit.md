@@ -255,8 +255,11 @@ Still open:
   compatibility) is untested against a real WSL host. Documentation-level only.
 - **`experimental_bearer_token` writes a plaintext token** into
   `~/.codex/config.toml` at `0600`, with no keychain. Flagged, never addressed.
-- **Both live suites are opt-in.** A plain `pnpm test` runs neither, so
-  upstream gateway drift and future writer regressions stay invisible to CI.
+- **The dotted-id live suite stays opt-in.** A plain `pnpm test` skips it.
+  The catalog live suite is also skipped by default, but
+  `.github/workflows/kaixuan-provider-preset-live.yml` runs the kxpms cases
+  daily. That job does not cover `127.0.0.1:8782`, because a GitHub-hosted
+  runner cannot reach the local gateway.
 
 ## 2026-12-07 re-audit
 
