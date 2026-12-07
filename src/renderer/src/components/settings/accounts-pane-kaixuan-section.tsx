@@ -14,11 +14,10 @@
 // strip Orca-owned entries cleanly and read the active id back correctly.
 //
 // Caveats the UI surfaces (these are NOT just-for-show):
-//  * ClaudeCode walks the Anthropic `/v1/messages` protocol; the kaixuan gateway
-//    upstream (kxpms) is documented as OpenAI Responses only. The ClaudeCode
-//    preset writes the right base URL/auth key, but the user must accept that
-//    runtime requests will 404/501 until the gateway team exposes a compatible
-//    endpoint.
+//  * ClaudeCode walks the Anthropic `/v1/messages` protocol. A 2026-09-28 live
+//    run against claude 2.1.90 completed with the generated settings.json.
+//    The inline key is written literally because settings.json does not expand
+//    ${VAR}.
 //  * ClaudeCode's settings.json env block does NOT do shell-style ${VAR}
 //    expansion. If the user does not provide an inline API key we leave
 //    ANTHROPIC_AUTH_TOKEN absent and rely on the user's own shell export (which
