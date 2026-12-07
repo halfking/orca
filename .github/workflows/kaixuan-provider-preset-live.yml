@@ -19,9 +19,10 @@ name: Kaixuan provider preset — live catalog
 # reach 127.0.0.1:8782. The local cases skip when that gateway is
 # unreachable, so they would not fail the job, but they also cannot prove
 # the catalog on CI. `-t kxpms` keeps the scheduled run on the reachable
-# gateway. On 2026-12-07 evening kxpms `/v1/models` returned 14 ids on
-# three consecutive fetches, and the checked-in catalog matches that list.
-# The local gateway answered 401 to the same probe.
+# gateway. Note: the `/v1/models` membership churns at minute scale
+# (measured 2026-12-08: 12→11 ids over 15 s), so a membership failure here
+# can be gateway churn rather than a catalog error — re-probe before editing
+# the checked-in list. The local gateway answered 401 to the same probe.
 #
 # Why UTC 04:37: spreads load away from the existing scheduled workflows
 # (clock-skew '17 * * * *', computer-e2e '0 6 * * *', node-next-compat

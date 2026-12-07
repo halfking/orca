@@ -78,13 +78,15 @@ export type ProviderPresetDefinition = {
 /**
  * 两个 preset 共用的 model 目录。
  *
- * 每一项都对照 kxpms 网关的实时 `/v1/models` 核对过（2026-12-07 晚间连续三次清单一致）：
- * kxpms 当前返回 14 个 model，下表即该清单。claude-haiku-5-5、gpt-6.1-terra、
- * sensenova-6.8-flash-lite 已不在清单中，不收录。本地网关 `127.0.0.1:8782`
- * 这次返回 401，未据此改表。上一版目录里已下线的 id 挑选后会在调用时失败。
- * 新增条目前请先跑 `src/shared/provider-preset-model-catalog.live.test.ts`
- * （默认 skip，用 ORCA_LIVE_GATEWAY_TESTS=1 显式开启）复核。
- * 注意：2026-12-07 晚间的路径探测出现超时、503 和 429；这些结果没有用来改这份清单。
+ * kxpms 的 `/v1/models` 成员清单在分钟级抖动（2026-12-08 实测：15 秒内 12→11，
+ * 数小时内总数在 11↔15 之间波动；deepseek-v4.1-flash、glm-5.3*、gpt-5.6-sol、
+ * sensenova-6.8-flash-lite 轮流进出）。因此本表不是"当日清单快照"，而是
+ * "长时间窗内反复在列的 id 的并集，减去已证实长期下线的 id"。挑选一个暂时
+ * 不在列的 id 会在调用时失败，这是网关侧的抖动，不是目录错误。
+ * 新增/删除条目前请先跑 `src/shared/provider-preset-model-catalog.live.test.ts`
+ * （默认 skip，用 ORCA_LIVE_GATEWAY_TESTS=1 显式开启）复核，并在多次探测后
+ * 再决定。claude-haiku-5-5 与 gpt-6.1-terra 在 2026-12-07/08 的全部探测中
+ * 均未出现，视为长期下线。
  */
 const KAIXUAN_MODEL_IDS: readonly string[] = [
   'claude-fable-5-2',

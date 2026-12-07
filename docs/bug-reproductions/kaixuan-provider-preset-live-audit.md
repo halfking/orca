@@ -284,3 +284,16 @@ re-derived from that host. Per-path probes still saw timeouts, one 503 on
 `glm-5.3` `/v1/responses`, and one 429 on `sensenova-6.8-flash-lite`
 `/v1/messages` while that id was briefly in the list. Those results measure
 call-time availability. They do not change the `/v1/models` membership list.
+
+**Correction 2026-12-08: the membership list churns at minute scale.** Five
+probes 3 s apart returned 12→12→12→11→11 ids, with `deepseek-v4.1-flash`
+leaving mid-sequence and `gpt-5.6-sol` absent from every probe in that
+window. Over the same day the total ranged 11↔15 and `sensenova-6.8-flash-lite`
+— reported absent above — reappeared in four separate probes. The "three
+consecutive fetches agree" bar from 2026-12-07 was therefore not sufficient
+evidence for a stable snapshot. The checked-in catalog is now documented as
+the union of ids seen repeatedly across a long window minus ids proven
+long-offline (`claude-haiku-5-5`, `gpt-6.1-terra` never appeared in any
+2026-12-07/08 probe), not as the list from any single moment. Re-deriving
+this table from one probe run is not sufficient; see the catalog comment in
+`src/shared/provider-preset-types.ts`.
