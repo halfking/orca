@@ -818,7 +818,33 @@
       }
     },
     "import": {
-      "unavailableInWeb": "Browser data import is unavailable in the web client."
+      "unavailableInWeb": "Browser data import is unavailable in the web client.",
+      "localProfilesOnly": "Local profiles only",
+      "chromiumOnly": "Chromium browsers only",
+      "importing": "Importing…",
+      "status": {
+        "success": "Imported",
+        "warning": "Imported with warnings",
+        "error": "Failed"
+      },
+      "category": {
+        "passwords": "Saved passwords",
+        "cookies": "Cookies",
+        "history": "Browsing history",
+        "extensions": "Extensions"
+      },
+      "result": {
+        "passwordsCount": "{{count}} passwords added",
+        "cookiesCount": "{{count}} cookies imported",
+        "historyCount": "{{count}} pages imported",
+        "extensionsCount": "{{count}} installed",
+        "extensionsAlready": "{{count}} already installed"
+      },
+      "cookieWarning": {
+        "undecryptable": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "partitionSkipped": "{{count}} cookies had unreadable site partitions.",
+        "writeRejected": "{{count}} cookies couldn't be written to the session."
+      }
     }
   },
   "editor": {
@@ -3956,7 +3982,12 @@
         "sshPlatformWithheld": "The SSH host has not reported its operating system yet. Connect to it and try again.",
         "runtimePlatformWithheld": "The Orca server has not reported its operating system yet. Reconnect to it and try again.",
         "runtimePlatformUpdate": "This Orca server does not report its operating system. Update the server to launch agents on it.",
-        "hostUnresolvedWithheld": "Orca cannot tell which host owns this workspace yet."
+        "hostUnresolvedWithheld": "Orca cannot tell which host owns this workspace yet.",
+        "relayedWslHostMachine": "the computer it runs on",
+        "relayedWslHostMachineOffline": "Orca on {{machine}} isn’t connected. Reconnect to it, then try again.",
+        "relayedWslHostNeedsUpdate": "Update Orca in this WSL host on {{machine}} to launch agents on it from here.",
+        "relayedWslHostStopped": "This WSL host is stopped. Start it in Orca on {{machine}}, then try again.",
+        "relayedWslHostUnreachable": "{{machine}} can’t reach this WSL host right now. If it’s stopped, start it in Orca on {{machine}}, then try again."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "Couldn't verify which host owns this file. Reopen the file and try again."
@@ -6471,6 +6502,7 @@
             "8dea9b5cdf": "No enabled agents",
             "terminalListNeedsServerUpdate": "Update Orca on this server to list terminal agents",
             "terminalListFailed": "Couldn’t list terminal agents for this workspace",
+            "hostChecking": "Checking this host…",
             "chatNotInstalled": "Not installed",
             "chatInstallRequired": "Install required",
             "chatNotOverSsh": "No chat over SSH",
@@ -14741,7 +14773,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "Hourly",
           "adhocLabel": "Ad hoc",
-          "devChannelPlatforms": "macOS and Windows"
+          "devChannelPlatforms": "macOS, Windows, and Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "System default",
@@ -21962,15 +21994,21 @@
         "stateStopped": "Stopped",
         "resumingOne": "Resuming {{name}}…",
         "failedOne": "Couldn’t resume {{name}}",
-        "failedSome_one": "Couldn’t resume {{count}} of {{total}}",
-        "failedSome_other": "Couldn’t resume {{count}} of {{total}}",
+        "failedSome_one": "Resume failed: {{count}}/{{total}}",
+        "failedSome_other": "Resume failed: {{count}}/{{total}}",
         "resumedOne": "Resumed {{name}}",
         "resumedMany_one": "Resumed {{count}} agent",
         "resumedMany_other": "Resumed {{count}} agents",
         "needYou_one": "{{count}} needs you",
         "needYou_other": "{{count}} need you",
         "resumedCount_one": "Resumed {{count}}",
-        "resumedCount_other": "Resumed {{count}}"
+        "resumedCount_other": "Resumed {{count}}",
+        "groupNeedsYou_one": "Needs you · {{count}}",
+        "groupNeedsYou_other": "Need you · {{count}}",
+        "groupResuming_one": "Resuming · {{count}}",
+        "groupResuming_other": "Resuming · {{count}}",
+        "groupStopped_one": "Stopped · {{count}}",
+        "groupStopped_other": "Stopped · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "No WSL distros found",
@@ -24464,6 +24502,9 @@
         "copyRemoteImageUrl": "Copy image URL",
         "loadRemoteImage": "Load image",
         "openRemoteImageInBrowser": "Open in browser"
+      },
+      "steer": {
+        "unread": "Steer · waiting to be read"
       }
     },
     "tab": {
@@ -27825,7 +27866,7 @@
       "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
       "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
       "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.",
-      "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS and Windows.",
+      "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS, Windows, and Linux.",
       "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
       "linuxPackageMissing": "The downloaded package is no longer in the update cache. Download the update again, or get it from the official release page.",
       "linuxPackageNotRegular": "The downloaded package is no longer a valid file in the update cache. Download the update again, or get it from the official release page.",
@@ -28046,6 +28087,23 @@
       "skipOne": "Skip {{name}}",
       "skipMany": "Skip {{n}} projects"
     },
+    "repair": {
+      "action": "Repair",
+      "running": "Repairing…",
+      "startFirst": "Start it, then choose Repair again.",
+      "confirm": "Repair points these worktrees at Linux paths now, before the move. Until this project moves to the {{distro}} host, Git for Windows and Orca on this computer can’t use them, and Git for Windows may later prune their records. Nothing is deleted now.",
+      "confirmAction": "Repair for the move",
+      "gitTooOld": "Update Git in {{distro}} to 2.31 or newer (it has {{version}}), then choose Repair again.",
+      "windowsGitTooOld": "Update Git for Windows to 2.31 or newer (it has {{version}}), then choose Repair again.",
+      "blockedTitle": "Repair changed nothing",
+      "blockedMissing": "{{path}} (its folder is gone)",
+      "blockedOutOfReach": "{{path}} (this Git can’t reach it)",
+      "blockedOtherRepo": "{{path}} (its folder now holds another repository’s worktree)",
+      "blockedWindowsGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project with Git for Windows; for any other, check git worktree list there. Then choose Repair again.",
+      "blockedWslGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project from WSL; for any other, check git worktree list there. Then choose Repair again.",
+      "done": "Worktree links repaired.",
+      "failed": "Orca couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again."
+    },
     "title": "Move projects to the {{distro}} host",
     "loading": "Checking the projects in {{distro}}…",
     "runningTitle": "Moving to the {{distro}} host",
@@ -28173,10 +28231,10 @@
       "mixedLocations": "Some of its folders are outside this distro, so it stays on this computer.",
       "notLocal": "It already runs on another host.",
       "other": "It cannot move.",
-      "windowsGitWorktrees": "Git for Windows recorded some of its worktrees, including any since deleted, and Git on the WSL host can’t use those records. Remove those worktrees, or run git worktree repair from WSL, then move it.",
-      "windowsGitDir": "Its Git folder is linked by a Windows path (a worktree or a separate Git folder Git for Windows set up), which Git on the WSL host can’t follow.",
+      "windowsGitWorktrees": "Git for Windows recorded some of its worktrees, and Git on the WSL host can’t use those records. Choose Repair to point them at Linux paths; it names any worktree it can’t repair.",
+      "windowsGitDir": "Its Git folder is linked by a Windows path (a worktree or a separate Git folder Git for Windows set up), which Git on the WSL host can’t follow. If it is a worktree, run git worktree repair followed by its folder from its main project in WSL. For a separate Git folder, change the path in its .git file to a Linux path. Then check again.",
       "gitUnreadable": "Orca couldn’t read its Git details in time to check them, so it stays on this computer. Check again in a moment.",
-      "mappedDriveUnverifiable": "Orca couldn’t check where its drive letter points just now. Make sure the drive is connected, then check again."
+      "mappedDriveUnverifiable": "Orca couldn’t check where its drive letter points just now. Open the drive in File Explorer so Windows reconnects it, then choose Check again."
     },
     "reloadToast": {
       "title": "Reload to finish the move"
@@ -28685,7 +28743,7 @@
       "repair": "Fix this project’s WSL runtime first: its distro is missing or WSL is not available.",
       "notWindowsDrive": "A folder of this project is not on a Windows drive.",
       "gitMissing": "Git for Windows is not installed. Install it from git-scm.com, then try again.",
-      "wslWorktrees": "WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Remove them, or keep this project on WSL Git.",
+      "wslWorktrees": "WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Choose Repair to point them at Windows paths (git in WSL terminals then can’t use them, as with workspaces Git for Windows creates), remove them, or keep this project on WSL Git.",
       "worktreeFolder": "New workspaces for this project are set to go inside WSL. Choose a folder on a Windows drive in this project’s settings first."
     }
   },
@@ -28952,6 +29010,7 @@
     "searchAllModelsAndAgentsPlaceholder": "Search all agents & models…",
     "clearSearch": "Clear search",
     "legacyTag": "Legacy",
+    "fewerModels": "Fewer models",
     "moreModelsWithCount": "More models ({{total}})",
     "select": "Select agent",
     "promptPlaceholder": "Add a prompt (optional): / for skills, @ for files",
@@ -32974,8 +33033,6 @@
         "addToServer": "Add",
         "step2InviteHint": "Installs the Orca app only — never links anyone’s Discord account. Approve it yourself or send this one-time invite to a server admin.",
         "preparingLink": "Preparing invite link…",
-        "back": "Back",
-        "cancel": "Cancel",
         "addToDiscord": "Add to Discord",
         "linkButton": "Link Discord"
       },
@@ -33022,6 +33079,11 @@
         "serverDefaultLabel": "Your default in {{server}}",
         "linkFromApp": "Link Discord from Orca on a computer paired to {{host}}.",
         "unlinked": "Add Discord from Connectors or Settings › Accounts › Linked accounts to link your account."
+      },
+      "signOut": {
+        "title": "Sign out of Discord as @{{username}}?",
+        "one": "{{bots}} answers on Discord now. It stops until you sign in as @{{username}} again.",
+        "many": "{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again."
       }
     }
   },
