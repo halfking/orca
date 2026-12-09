@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '../../../../store/index'
 import type {
   ZcodePlanCredentialsStatus,
@@ -114,6 +115,16 @@ export function useZcodePlanCredentials(
     }
   }, [updatedAt, credentialBusy, ownerEnvironmentId])
 
+  const showUpdateFailed = (description: string | undefined): void => {
+    toast.error(
+      t(
+        'auto.components.settings.ZcodePlanAccountsSection.keySaveFailed',
+        'GLM Coding Plan credential update failed.'
+      ),
+      { description }
+    )
+  }
+
   const updateCredential = async (action: 'save' | 'clear'): Promise<void> => {
     if (mutationPending.current) {
       return
@@ -154,12 +165,8 @@ export function useZcodePlanCredentials(
       if (error instanceof UsageCredentialsHostOutdatedError) {
         setAccess('outdated')
       }
-      toast.error(
-        t(
-          'auto.components.settings.ZcodePlanAccountsSection.keySaveFailed',
-          'GLM Coding Plan credential update failed.'
-        ),
-        { description: error instanceof Error ? error.message : String(error) }
+      showUpdateFailed(
+        error instanceof Error ? displayIpcErrorMessage(error.message, t) : String(error)
       )
     } finally {
       mutationPending.current = false
