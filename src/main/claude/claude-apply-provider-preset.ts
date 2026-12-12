@@ -213,8 +213,8 @@ export function readActiveClaudeKaixuanPreset(settings: unknown): KaixuanPresetI
   if (typeof baseUrl !== 'string') {
     return null
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Object.keys returns string[]; the cast narrows to the KaixuanPresetId union for the iteration only.
   for (const id of Object.keys(KAIXUAN_PRESETS) as KaixuanPresetId[]) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Object.keys returns string[]; the cast narrows to the KaixuanPresetId union for the iteration only.
     if (KAIXUAN_PRESETS[id].claudeBaseUrl === baseUrl) {
       return id
     }

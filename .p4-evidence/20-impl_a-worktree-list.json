@@ -125,9 +125,7 @@
       }
     ],
     "hostScope": {
-      "hostIds": [
-        "local"
-      ],
+      "hostIds": ["local"],
       "omittedHostIds": []
     },
     "totalCount": 2,

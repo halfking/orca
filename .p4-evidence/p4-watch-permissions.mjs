@@ -19,7 +19,9 @@ function orca(args) {
 }
 
 function tail(handle) {
-  const raw = JSON.parse(orca(['terminal', 'read', '--terminal', handle, '--limit', '14', '--json']))
+  const raw = JSON.parse(
+    orca(['terminal', 'read', '--terminal', handle, '--limit', '14', '--json'])
+  )
   return (raw.result?.terminal?.tail ?? []).join('\n')
 }
 

@@ -39,7 +39,9 @@ export function worktreeIdFromReceipt(receipt) {
   const ids = [
     ...new Set(
       effects
-        .filter((effect) => effect?.kind === 'worktree' && typeof effect.id === 'string' && effect.id)
+        .filter(
+          (effect) => effect?.kind === 'worktree' && typeof effect.id === 'string' && effect.id
+        )
         .map((effect) => effect.id)
     )
   ]

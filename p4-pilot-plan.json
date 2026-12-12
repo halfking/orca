@@ -38,12 +38,8 @@
       "agent": "opencode",
       "title": "tests for wave barriers",
       "spec": "Target: config/scripts/orchestration-wave-plan.test.mjs.\nChange: failing tests first, then keep them passing. Cover: exactly one barrier per non-final wave, no barrier after the final wave, barrier recorded in the ledger entry of its wave, and a plan whose barrier check returns non-ok makes the emitted script stop instead of continuing.\nConstraints: tests only — never edit config/scripts/orchestration-wave-plan.mjs to make a test pass; if the implementation cannot satisfy a test, report it as a finding instead of weakening the assertion.\nWrite set: config/scripts/orchestration-wave-plan.test.mjs.\nAcceptance: node --test config/scripts/orchestration-wave-plan.test.mjs passes, and you have watched the new cases fail against the pre-change implementation (red before green).",
-      "writeSet": [
-        "config/scripts/orchestration-wave-plan.test.mjs"
-      ],
-      "deps": [
-        "impl_a"
-      ],
+      "writeSet": ["config/scripts/orchestration-wave-plan.test.mjs"],
+      "deps": ["impl_a"],
       "base": "halfking/impl_a-2"
     },
     {
@@ -52,12 +48,8 @@
       "agent": "opencode",
       "title": "tests for the merge record",
       "spec": "Target: config/scripts/orchestration-merge-gate.test.mjs.\nChange: failing tests first, then keep them passing. Cover on real temporary git repositories: the recorded entry carries branch, base, resulting commit and order; the conflict path records an aborted entry and never a success; a run without --record-to appends nothing; the view surfaces the recorded entries.\nConstraints: tests only — never edit config/scripts/orchestration-merge-gate.mjs to make a test pass; report an unsatisfiable expectation as a finding instead of relaxing it; keep this file on the repository's own test runner — it is a vitest file (it imports describe/it/expect from 'vitest') and the project runs it through config/vitest.config.ts. Do not rewrite it to node:test, do not swap the vitest imports, and do not delete cases to make a count match: an earlier attempt at this task did all three, and the result was a file that passed under `node --test` while the project runner reported 'No test files found' and every one of the pre-existing cases had silently vanished.\nWrite set: config/scripts/orchestration-merge-gate.test.mjs.\nAcceptance: npx vitest run --config config/vitest.config.ts config/scripts/orchestration-merge-gate.test.mjs exits 0, reports the full case count for this file (the pre-change baseline is 37 passing), and you watched the new cases fail against the pre-change implementation (red before green).",
-      "writeSet": [
-        "config/scripts/orchestration-merge-gate.test.mjs"
-      ],
-      "deps": [
-        "impl_b"
-      ],
+      "writeSet": ["config/scripts/orchestration-merge-gate.test.mjs"],
+      "deps": ["impl_b"],
       "base": "halfking/impl_b"
     },
     {
@@ -67,10 +59,7 @@
       "base": "halfking/impl_a-2",
       "title": "audit wave barriers",
       "spec": "Read-only review of the wave-barrier change on branch pilot/impl_a, judged against impl_a and its tests.\nVerdict: pass | pass_with_findings | fail, machine readable, not prose.\nEvery finding: file:line, severity, reproducible evidence.\nRegression: the exact commands you ran and their real output.\nDo not modify any file, including the implementation and the tests. A defect becomes a finding, not a patch.",
-      "deps": [
-        "impl_a",
-        "test_a"
-      ]
+      "deps": ["impl_a", "test_a"]
     },
     {
       "id": "audit_b",
@@ -79,20 +68,14 @@
       "base": "halfking/impl_b",
       "title": "audit the merge record",
       "spec": "Read-only review of the merge-record change on branch pilot/impl_b, judged against impl_b and its tests.\nVerdict: pass | pass_with_findings | fail, machine readable, not prose.\nEvery finding: file:line, severity, reproducible evidence.\nRegression: the exact commands you ran and their real output.\nDo not modify any file, including the implementation and the tests. A defect becomes a finding, not a patch.",
-      "deps": [
-        "impl_b",
-        "test_b"
-      ]
+      "deps": ["impl_b", "test_b"]
     },
     {
       "id": "merge",
       "role": "merger",
       "title": "merge wave",
       "spec": "Once both audits are recorded and the gate is resolved, merge the two pilot branches in the order the ledger suggests (least write-set overlap first), then run the affected tests after each merge and the full orchestration test set at the end. Record what landed, in which order, with which commits.",
-      "deps": [
-        "audit_a",
-        "audit_b"
-      ]
+      "deps": ["audit_a", "audit_b"]
     }
   ],
   "_pilot_notes": {

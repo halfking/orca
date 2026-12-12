@@ -148,7 +148,8 @@ export function useZcodePlanCredentials(
             : await callZcodePlanCredentials(owner, 'clearApiKey')
       const writeError = zcodePlanWriteError(next, accountId, action)
       if (writeError) {
-        throw new Error(writeError)
+        showUpdateFailed(displayIpcErrorMessage(writeError, t))
+        return
       }
       setStatus(next)
       setApiKeyDraft('')

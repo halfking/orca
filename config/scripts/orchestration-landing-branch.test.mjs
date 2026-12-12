@@ -114,7 +114,9 @@ describe('landingBranchFromReceipt', () => {
   })
 
   it('returns null — never a guess — when the receipt cannot name a worktree', () => {
-    expect(landingBranchFromReceipt({ ok: false, error: { code: 'selector_ambiguous' } })).toBeNull()
+    expect(
+      landingBranchFromReceipt({ ok: false, error: { code: 'selector_ambiguous' } })
+    ).toBeNull()
   })
 
   it('returns null when worktree.show throws: unproven is not empty', () => {
@@ -125,6 +127,8 @@ describe('landingBranchFromReceipt', () => {
   })
 
   it('returns null when the worktree record carries no branch', () => {
-    expect(landingBranchFromReceipt(receiptWithWorktree(REPO_WORKTREE_ID), () => ({ id: 'x' }))).toBeNull()
+    expect(
+      landingBranchFromReceipt(receiptWithWorktree(REPO_WORKTREE_ID), () => ({ id: 'x' }))
+    ).toBeNull()
   })
 })

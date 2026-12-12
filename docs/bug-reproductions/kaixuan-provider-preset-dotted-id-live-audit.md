@@ -22,15 +22,15 @@ back into a state it cannot load.
 A single `ProviderPresetDefinition` mirroring what a real user saves through
 the AccountsPane registry form:
 
-| Field                | Value                                  |
-| -------------------- | -------------------------------------- |
-| `id`                 | `glm-5.2`                              |
-| `modelProviderName`  | `glm-5.2`                              |
-| `codexBaseUrl`       | `http://127.0.0.1:8782/v1` (local gw)  |
-| `claudeBaseUrl`      | `http://127.0.0.1:8782`                |
-| `opencodeBaseUrl`    | `http://127.0.0.1:8782/v1`             |
-| `envKeyName`         | `OPENAI_API_KEY`                       |
-| `opencodeModelIds`   | `glm-5.2`, `gpt-5.5`, `mimo-v2.5-pro`  |
+| Field               | Value                                 |
+| ------------------- | ------------------------------------- |
+| `id`                | `glm-5.2`                             |
+| `modelProviderName` | `glm-5.2`                             |
+| `codexBaseUrl`      | `http://127.0.0.1:8782/v1` (local gw) |
+| `claudeBaseUrl`     | `http://127.0.0.1:8782`               |
+| `opencodeBaseUrl`   | `http://127.0.0.1:8782/v1`            |
+| `envKeyName`        | `OPENAI_API_KEY`                      |
+| `opencodeModelIds`  | `glm-5.2`, `gpt-5.5`, `mimo-v2.5-pro` |
 
 Each agent's `apply*Provider` was called, then the real binary was spawned
 inside the same `isolatedHome` (set via `HOME` / `XDG_CONFIG_HOME` /
@@ -45,11 +45,11 @@ a list command and does not call the gateway.
 
 All three smokes pass against HEAD `6c5267ef4`:
 
-| Agent     | on-disk shape verified                            | live binary verifies | Wall-clock (cold) |
-| --------- | ------------------------------------------------- | -------------------- | ----------------- |
-| Codex     | `[model_providers."glm-5.2"]`, no env_key alongside bearer, `requires_openai_auth = false` | `codex exec --model gpt-5.5` returns `ORCA_KAIXUAN_DOTTED_OK` in stdout; provider: glm-5.2 printed at startup | 7–57 s (variable) |
-| ClaudeCode | `env.ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN` | `claude -p ...` returns `ORCA_KAIXUAN_DOTTED_OK` | 6–9 s |
-| OpenCode  | `provider["glm-5.2"].options.baseURL/apiKey` + 3-key models map | `opencode models glm-5.2` lists `glm-5.2/glm-5.2`, `glm-5.2/gpt-5.5`, `glm-5.2/mimo-v2.5-pro` | <1 s |
+| Agent      | on-disk shape verified                                                                     | live binary verifies                                                                                          | Wall-clock (cold) |
+| ---------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | ----------------- |
+| Codex      | `[model_providers."glm-5.2"]`, no env_key alongside bearer, `requires_openai_auth = false` | `codex exec --model gpt-5.5` returns `ORCA_KAIXUAN_DOTTED_OK` in stdout; provider: glm-5.2 printed at startup | 7–57 s (variable) |
+| ClaudeCode | `env.ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN`                                          | `claude -p ...` returns `ORCA_KAIXUAN_DOTTED_OK`                                                              | 6–9 s             |
+| OpenCode   | `provider["glm-5.2"].options.baseURL/apiKey` + 3-key models map                            | `opencode models glm-5.2` lists `glm-5.2/glm-5.2`, `glm-5.2/gpt-5.5`, `glm-5.2/mimo-v2.5-pro`                 | <1 s              |
 
 Defect 5 (quoted TOML header for dotted id, `40f9210d9`) and Defect 1
 (env_key + bearer_token exclusivity, `b2cc5f8c4`) are now both **proven live**,
@@ -147,7 +147,7 @@ the key, the test fails fast with a clear "export ACC_KAIXUAN_KEY" error.
    writer that produces the right on-disk shape but a wrong effective
    model id would still let the call succeed with the wrong model. The
    ORCA_KAIXUAN_DOTTED_OK end-to-end check is a soft gate — it only
-   confirms the gateway saw *some* valid call, not that it used the
+   confirms the gateway saw _some_ valid call, not that it used the
    model id encoded in the apply. To make the model-id path a hard
    gate, the smoke would have to assert a response that depends on the
    model. The catalog subset `glm-5.2`, `gpt-5.5`, `mimo-v2.5-pro` is

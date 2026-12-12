@@ -16,13 +16,13 @@ all, so the gate merges the parent branch of every task. `halfking/test_a` never
 
 Every writer in the tree fills `placement.base` with the fork point, consistently:
 
-| writer                                          | what it puts in `placement.base`      |
-| ----------------------------------------------- | ------------------------------------- |
-| `config/scripts/orchestration-wave-plan.mjs:273` | `base` (the plan's base)              |
-| `.p4-evidence/p4.mjs:61`                         | `launch.base`                         |
-| `.p4-evidence/p4-wave1.mjs:84`                   | `task.base`                           |
-| `.p4-evidence/p4-retry-test-b.mjs:95`            | `'halfking/impl_b'`                   |
-| `.p4-evidence/p4-finish.mjs:184`                 | `task.base`                           |
+| writer                                           | what it puts in `placement.base` |
+| ------------------------------------------------ | -------------------------------- |
+| `config/scripts/orchestration-wave-plan.mjs:273` | `base` (the plan's base)         |
+| `.p4-evidence/p4.mjs:61`                         | `launch.base`                    |
+| `.p4-evidence/p4-wave1.mjs:84`                   | `task.base`                      |
+| `.p4-evidence/p4-retry-test-b.mjs:95`            | `'halfking/impl_b'`              |
+| `.p4-evidence/p4-finish.mjs:184`                 | `task.base`                      |
 
 The **test fixtures are the only thing that disagrees** — they put the landing branch there
 (`orchestration-merge-gate.test.mjs:64,73`: `base: 'feature/a'`). So this is a reader bug plus a
@@ -31,7 +31,7 @@ fixture that mirrors it, not five writers that mean different things.
 ## The design question, and why it mostly answers itself
 
 The naive fix — "fall back to something sensible when `branch` is missing" — is the trap, because
-the current fallback *is* the defect.
+the current fallback _is_ the defect.
 
 The question looks like "should a missing `branch` fail closed?" and the answer is yes, because
 there is no other correct answer. The genuinely open part is narrower than it first appears:
@@ -40,8 +40,8 @@ there is no other correct answer. The genuinely open part is narrower than it fi
 exist yet. The worker-start line in the compiler (`orchestration-wave-plan.mjs:273`) is emitted
 before any branch is created, so `branch` can only go on **`worker-done`**.
 
-**Who writes it?** Whoever settles the task — and the honest answer here is *nobody does it
-automatically*. Measured across the tree: `worker-done` appears **0 times** in the compiler, **0
+**Who writes it?** Whoever settles the task — and the honest answer here is _nobody does it
+automatically_. Measured across the tree: `worker-done` appears **0 times** in the compiler, **0
 times** in the generated-script stub, and **0 times** in any of this pilot's four driver scripts.
 Every `worker-done` line in `run_f8f2a6573946.jsonl` was appended by the coordinator by hand, as
 inline JSON, during the run. That is also why the supervised worker's process cannot supply it: the
@@ -54,12 +54,12 @@ entirely, which is correct but not usable.
 
 ## What the ledger should have said for run_f8f2a6573946
 
-| task     | `placement.base` recorded (fork from) | landing branch (missing)   | commit   |
-| -------- | ------------------------------------- | -------------------------- | -------- |
-| impl_a   | `pilot/p4-two-task-pilot`              | `halfking/impl_a-2`        | `f5e8094c9` |
-| impl_b   | `pilot/p4-two-task-pilot`              | `halfking/impl_b`          | `e02925230` |
-| test_a   | `halfking/impl_a-2`                    | `halfking/test_a`          | `60d6036c8` |
-| test_b   | `halfking/impl_b`                      | — (rejected, nothing landed) | —     |
+| task   | `placement.base` recorded (fork from) | landing branch (missing)     | commit      |
+| ------ | ------------------------------------- | ---------------------------- | ----------- |
+| impl_a | `pilot/p4-two-task-pilot`             | `halfking/impl_a-2`          | `f5e8094c9` |
+| impl_b | `pilot/p4-two-task-pilot`             | `halfking/impl_b`            | `e02925230` |
+| test_a | `halfking/impl_a-2`                   | `halfking/test_a`            | `60d6036c8` |
+| test_b | `halfking/impl_b`                     | — (rejected, nothing landed) | —           |
 
 Note the first row: the landing branch is `halfking/impl_a-2`, not `halfking/impl_a`. The `-2` is
 why a name-guessing fix would also be wrong — the ledger has to record the real ref.
@@ -70,10 +70,10 @@ Before adding a field, the obvious cheaper fix is to let the repository answer: 
 branches that carry write-set commits the fork base does not have. That needs no schema change and
 no settle helper. Measured against this run (`.p4-evidence/resolve-branch-from-repo.mjs`):
 
-| variant                                          | result                                                                |
-| ------------------------------------------------ | --------------------------------------------------------------------- |
-| strict: branch forked exactly at the base tip     | 1/4 resolved, three silent misses — the base moves on after dispatch, so a correct branch stops equalling the tip |
-| relaxed: drop the fork check, keep the write set  | 3/4 ambiguous, and the one unique hit is **wrong** — `test_b` resolves to `feat/orchestration-schedule-ledger` |
+| variant                                          | result                                                                                                            |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| strict: branch forked exactly at the base tip    | 1/4 resolved, three silent misses — the base moves on after dispatch, so a correct branch stops equalling the tip |
+| relaxed: drop the fork check, keep the write set | 3/4 ambiguous, and the one unique hit is **wrong** — `test_b` resolves to `feat/orchestration-schedule-ledger`    |
 
 The second row is the reason this alternative is rejected rather than preferred. **An
 inference-based fix does not fail loudly where it is unsure — it returns a confident wrong

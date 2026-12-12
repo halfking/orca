@@ -44,16 +44,14 @@ async function fetchModelIds(baseUrl: string): Promise<Set<string> | null> {
     if (typeof body !== 'object' || body === null || !('data' in body)) {
       return null
     }
-    const data = (body as { data: unknown }).data
+    const data: unknown = body.data
     if (!Array.isArray(data)) {
       return null
     }
     return new Set(
       data
         .map((entry) =>
-          typeof entry === 'object' && entry !== null && 'id' in entry
-            ? String((entry as { id: unknown }).id)
-            : ''
+          typeof entry === 'object' && entry !== null && 'id' in entry ? String(entry.id) : ''
         )
         .filter((id) => id.length > 0)
     )

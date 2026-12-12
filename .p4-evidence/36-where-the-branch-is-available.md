@@ -56,10 +56,10 @@ reaches the ledger.
 
 It looks like a worktree identifier and is not one, consistently:
 
-| ledger `placement.worktree` | actual worktree directory |
-| ---------------------------- | ------------------------- |
-| `new-child` (impl_a, impl_b) | `impl_a-2`, `impl_b` |
-| `test_a`, `test_b`, `test_b2`  | `test_a`, `test_b`, `test_b2` |
+| ledger `placement.worktree`   | actual worktree directory     |
+| ----------------------------- | ----------------------------- |
+| `new-child` (impl_a, impl_b)  | `impl_a-2`, `impl_b`          |
+| `test_a`, `test_b`, `test_b2` | `test_a`, `test_b`, `test_b2` |
 
 `new-child` is the CLI selector literal, recorded verbatim. The test rows happen to hold real
 directory names. So the same field is two different kinds of thing depending on the row — exactly
@@ -76,4 +76,5 @@ and would fail silently for the rows where the names happen to differ.
 
 That is a small widening of an existing return type, not a design question — but it is a change to
 the Orca runtime, which §"风险与边界" of the plan puts outside the default path ("本方案默认走规程
-+ 工具路线，不改上游运行时"). It is recorded here, unbuilt, for whoever takes that decision.
+
+- 工具路线，不改上游运行时"). It is recorded here, unbuilt, for whoever takes that decision.
