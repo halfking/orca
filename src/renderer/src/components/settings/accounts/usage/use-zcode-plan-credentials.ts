@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { useAppStore } from '../../../../store/index'
 import type {
   ZcodePlanCredentialsStatus,
   ZcodePlanSite
@@ -18,6 +17,7 @@ import {
   usageCredentialAccessAfterError,
   type UsageCredentialAccess
 } from './usage-credential-host'
+import { appStoreActions } from '@/store/actions'
 
 const LOCAL_OWNER: RuntimeClientTarget = { kind: 'local' }
 
@@ -62,7 +62,7 @@ export function useZcodePlanCredentials(
   owner: RuntimeClientTarget = LOCAL_OWNER
 ) {
   const t = useTranslate()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [status, setStatus] = useState<ZcodePlanCredentialsStatus | null>(null)
   const [access, setAccess] = useState<UsageCredentialAccess>(
     owner.kind === 'local' ? 'ready' : 'checking'
