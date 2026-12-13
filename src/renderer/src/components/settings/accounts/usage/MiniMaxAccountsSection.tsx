@@ -7,6 +7,7 @@ import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/ra
 import { Label } from '../../../ui/label'
 import { MiniMaxIcon } from '../../../status-bar/accounts/provider-icons'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { getAccountsMiniMaxRowKeywords } from '../accounts-minimax-search'
 import { DebouncedSettingsTextInput } from '../../form-controls/DebouncedSettingsTextInput'
 import { MiniMaxCredentials, miniMaxStorageHelp } from './accounts-pane-minimax-credentials'
 import { UsageProviderAccountSwitcher } from './usage-provider-account-switcher'
@@ -207,7 +208,7 @@ export function MiniMaxAccountsSection({
             'auto.components.settings.AccountsPane.0b3a9f6c2e',
             'Pick the host that matches your account. Both overseas (platform.minimax.io) and China (platform.minimaxi.com) accept either a session cookie or an API key.'
           )}
-          keywords={['minimax', 'endpoint', 'region', 'host', 'cn', 'china', 'overseas', 'api key']}
+          keywords={getAccountsMiniMaxRowKeywords().endpoint}
           className="space-y-2 py-3"
         >
           <Label htmlFor="minimax-endpoint">
@@ -278,7 +279,7 @@ export function MiniMaxAccountsSection({
               'auto.components.settings.AccountsPane.b1e2743313',
               'Optional. Leave blank to use minimax_group_id_v2 from the cookie.'
             )}
-            keywords={['minimax', 'group', 'id', 'rate limit']}
+            keywords={getAccountsMiniMaxRowKeywords().groupId}
             className="space-y-2 py-3"
           >
             <Label>
@@ -314,7 +315,7 @@ export function MiniMaxAccountsSection({
               'auto.components.settings.AccountsPane.5cf4b0f85f',
               'Optional comma-separated model names. Leave as general unless MiniMax returns a model-specific error.'
             )}
-            keywords={['minimax', 'model', 'general', 'rate limit']}
+            keywords={getAccountsMiniMaxRowKeywords().model}
             className="space-y-2 py-3"
           >
             <Label>
