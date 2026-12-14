@@ -1,0 +1,2 @@
+#!/usr/bin/env sh
+bash "$(dirname "$0")/../scripts/hooks/commit-msg-item-ref.sh" "$1"
