@@ -131,6 +131,74 @@ run_test \
   "feat(hooks): 添加 commit-msg 检查 (Item #18)" \
   0
 
+# 测试 11: Item: #18 格式（冒号）- 应该放行
+run_test \
+  "测试 11: Item: #18 格式（冒号）" \
+  "feat(hooks): add commit-msg check (Item: #18)" \
+  0
+
+echo ""
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo "接线层测试（验证 hook 被 git 真实调用）"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+# 测试 12: 接线层 - 验证 hook 在真实 git commit 中生效
+TEMP_REPO=$(mktemp -d)
+cd "$TEMP_REPO"
+git init > /dev/null 2>&1
+git config user.name "Test User"
+git config user.email "test@example.com"
+
+# 创建 hook 目录结构
+mkdir -p hooks
+cp "$HOOK_SCRIPT" hooks/commit-msg-item-ref.sh
+cat > hooks/commit-msg <<'EOF'
+#!/usr/bin/env sh
+bash "$(dirname "$0")/commit-msg-item-ref.sh" "$1"
+EOF
+chmod +x hooks/commit-msg hooks/commit-msg-item-ref.sh
+
+# 配置 core.hooksPath
+git config core.hooksPath hooks
+
+# 测试 12a: 无 Item 引用应被阻断
+echo "test" > test.txt
+git add test.txt
+if git commit -m "test: without item" > /dev/null 2>&1; then
+  echo -e "${RED}✗${NC} 测试 12a: 接线层 - 无 Item 引用应被阻断"
+  FAILED=$((FAILED + 1))
+else
+  echo -e "${GREEN}✓${NC} 测试 12a: 接线层 - 无 Item 引用被正确阻断"
+  PASSED=$((PASSED + 1))
+fi
+TOTAL=$((TOTAL + 1))
+
+# 测试 12b: 有 Item 引用应放行
+if git commit -m "test: with item (Item #18)" > /dev/null 2>&1; then
+  echo -e "${GREEN}✓${NC} 测试 12b: 接线层 - 有 Item 引用被正确放行"
+  PASSED=$((PASSED + 1))
+else
+  echo -e "${RED}✗${NC} 测试 12b: 接线层 - 有 Item 引用应被放行"
+  FAILED=$((FAILED + 1))
+fi
+TOTAL=$((TOTAL + 1))
+
+# 测试 12c: Item: #18 格式应放行
+echo "test2" > test2.txt
+git add test2.txt
+if git commit -m "test: with colon format (Item: #18)" > /dev/null 2>&1; then
+  echo -e "${GREEN}✓${NC} 测试 12c: 接线层 - Item: #18 格式被正确放行"
+  PASSED=$((PASSED + 1))
+else
+  echo -e "${RED}✗${NC} 测试 12c: 接线层 - Item: #18 格式应被放行"
+  FAILED=$((FAILED + 1))
+fi
+TOTAL=$((TOTAL + 1))
+
+# 清理临时仓库
+cd "$REPO_ROOT"
+rm -rf "$TEMP_REPO"
+
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "测试结果"

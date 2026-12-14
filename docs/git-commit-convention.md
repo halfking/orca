@@ -149,7 +149,7 @@ SKIP_ITEM_REF_CHECK=1 git commit -m "docs: fix typo"
 
 commit-msg hook 会进行以下检查：
 
-1. **格式检查**: 检查是否包含 `Item #数字` 或 `Item#数字` (允许无空格)
+1. **格式检查**: 检查是否包含 `Item #数字`、`Item: #数字`、`Item#数字` 或 `Item:#数字`
 2. **Item 存在性检查** (可选): 调用 `orca bot item show <n>` 验证 Item 是否存在
    - 若 `orca` 命令不可用，跳过存在性检查并放行
    - 若 Item 不存在，警告但仍然放行（避免阻断合法 commit）
@@ -157,15 +157,33 @@ commit-msg hook 会进行以下检查：
 
 ## 实施路径
 
-1. **安装 hook**: 将 `scripts/hooks/commit-msg-item-ref.sh` 链接到 `.git/hooks/commit-msg`
+### 重要说明
 
-   ```bash
-   ln -sf ../../scripts/hooks/commit-msg-item-ref.sh .git/hooks/commit-msg
-   ```
+**本仓库使用 husky v9**，Git 配置 `core.hooksPath = .husky/_`，因此 `.git/hooks/` 路径**完全无效**。
 
-2. **团队推广**: 在团队文档中说明新约定，要求所有涉及 Item 的 commit 遵守
+Hook 已通过 `.husky/commit-msg` 自动启用，新克隆仓库后无需手动安装。
 
-3. **渐进式启用**: 初期可设置 `SKIP_ITEM_REF_CHECK=1` 为默认，待团队适应后移除
+### 验证 hook 是否生效
+
+```bash
+# 查看 Git hooks 配置
+git config core.hooksPath
+# 输出: .husky/_
+
+# 验证 commit-msg hook 存在
+ls -la .husky/commit-msg
+# 输出: -rwxr-xr-x ... .husky/commit-msg
+
+# 实际测试（应被阻断）
+git commit --allow-empty -m "test: without item"
+# 输出: ❌ commit-msg hook: 缺少 Item 引用
+```
+
+### 团队推广
+
+1. 在团队文档中说明新约定，要求所有涉及 Item 的 commit 遵守
+2. 新成员克隆仓库后，`npm install` 会自动运行 `husky` 初始化，hook 自动生效
+3. 渐进式启用: 初期可设置 `SKIP_ITEM_REF_CHECK=1` 为默认，待团队适应后移除
 
 ## 相关文档
 

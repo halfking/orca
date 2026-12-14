@@ -35,13 +35,13 @@ if echo "$COMMIT_MSG" | grep -qE "^Revert "; then
   exit 0
 fi
 
-# 检查是否包含 Item 引用 (Item #数字 或 Item#数字)
+# 检查是否包含 Item 引用 (Item #数字, Item: #数字, Item#数字, Item:#数字)
 # 注意：不匹配裸 #数字 (那是 PR 号)
-if echo "$COMMIT_MSG" | grep -qE '\bItem\s*#[0-9]+'; then
+if echo "$COMMIT_MSG" | grep -qE '\bItem\s*:?\s*#[0-9]+'; then
   echo "[commit-msg] ✓ 检测到 Item 引用"
 
   # 提取 Item 编号
-  ITEM_NUMBER=$(echo "$COMMIT_MSG" | grep -oE '\bItem\s*#[0-9]+' | head -1 | grep -oE '[0-9]+')
+  ITEM_NUMBER=$(echo "$COMMIT_MSG" | grep -oE '\bItem\s*:?\s*#[0-9]+' | head -1 | grep -oE '[0-9]+')
 
   # 尝试验证 Item 是否存在
   if command -v orca &> /dev/null; then
