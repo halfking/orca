@@ -3,10 +3,12 @@
 # commit-msg hook: 验证 commit message 中是否包含 Item 引用
 #
 # 用法:
-#   ln -sf ../../scripts/hooks/commit-msg-item-ref.sh .git/hooks/commit-msg
+#   本仓由 .husky/commit-msg 自动接线（husky v9，core.hooksPath=.husky/_），
+#   新克隆后无需手动安装；手动执行本脚本：bash scripts/hooks/commit-msg-item-ref.sh <commit-msg 文件>
 #
 # 豁免:
 #   SKIP_ITEM_REF_CHECK=1 git commit -m "docs: fix typo"
+#   merge commit 与 revert commit 自动放行，无需设置环境变量
 #
 
 set -euo pipefail

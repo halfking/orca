@@ -6,7 +6,9 @@
 
 ## 背景
 
-Orca 的 Items 系统仅依据 worker status 判定任务完成度，不读取 Git 历史。2026-12-14 发生过真实误判：Worker 完成并推送了 550 行代码（commit 进入 main），但 Item 被标记为 Canceled，理由是"workers 未进行开发"。该代码在 main 上停留两周无人知晓。
+Orca 的 Items 系统仅依据 worker status 判定任务完成度，其自身不读取 Git 历史。2026-12-14 发生过真实误判：Worker 完成并推送了 550 行代码（commit 进入 main），但 Item 被标记为 Canceled，理由是"workers 未进行开发"。该代码在 main 上停留两周无人知晓。
+
+正因如此，关单前另有一条强制 Git 检查：关闭一个产出了代码的 Item 之前，必须运行 `item-git-check` skill 查 Git 里留下的提交（见 bots preamble）。
 
 为防止此类误判，需要在 commit message 中显式标注 Item 编号。
 
@@ -136,6 +138,9 @@ feat(api): implement user authentication endpoints (Item #15)
 1. **纯文档更新**: 不涉及 Item 的文档改动（如修正 typo）
 2. **依赖升级**: 自动化的依赖版本升级
 3. **本地调试 commit**: 本地实验性 commit（不会推送到远程）
+
+以下两种 commit **自动放行**，无需设置任何环境变量：
+
 4. **merge commit**: Git 自动生成的 merge commit
 5. **revert commit**: Git revert 生成的 commit
 
@@ -154,6 +159,7 @@ commit-msg hook 会进行以下检查：
    - 若 `orca` 命令不可用，跳过存在性检查并放行
    - 若 Item 不存在，警告但仍然放行（避免阻断合法 commit）
 3. **开关检查**: 检查 `SKIP_ITEM_REF_CHECK` 环境变量
+4. **自动放行**: merge commit 与 revert commit 直接放行，不做上述检查
 
 ## 实施路径
 
@@ -182,14 +188,14 @@ git commit --allow-empty -m "test: without item"
 ### 团队推广
 
 1. 在团队文档中说明新约定，要求所有涉及 Item 的 commit 遵守
-2. 新成员克隆仓库后，`npm install` 会自动运行 `husky` 初始化，hook 自动生效
+2. 新成员克隆仓库后，`pnpm install` 会自动运行 `husky` 初始化，hook 自动生效
 3. 渐进式启用: 初期可设置 `SKIP_ITEM_REF_CHECK=1` 为默认，待团队适应后移除
 
 ## 相关文档
 
-- Orca Items 系统: `docs/reference/items.md`
+- Orca Items 系统: `orca bot item --help`
 - Orca Bot 命令: `orca bot --help`
-- Phase 2 实施文档: `docs/audits/item-git-sync-phase2.md`
+- Phase 2 实施: 提交 `317a00373e0`（commit-msg hook）与 `42c0493ecee`（关单前的 Git 检查）
 
 ## 更新记录
 
