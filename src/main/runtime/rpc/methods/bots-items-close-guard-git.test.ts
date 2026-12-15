@@ -12,6 +12,8 @@ const WRITER = { actor: { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' } } as n
 describe('close guard: Git evidence', () => {
   let workRepo: string
   let quietRepo: string
+  let markerRepo: string
+  let markerBranchRepo: string
 
   beforeAll(() => {
     // A repo whose commit subject matches the item title on several keywords.
@@ -31,11 +33,44 @@ describe('close guard: Git evidence', () => {
     execFileSync('touch', ['b.txt'], { cwd: quietRepo })
     execFileSync('git', ['add', '.'], { cwd: quietRepo })
     execFileSync('git', ['commit', '-m', 'fix: update auth service'], { cwd: quietRepo })
+
+    // The real-world shape this guard exists for: a Chinese item title, an English
+    // commit subject, and the only reliable link being the Item marker the
+    // commit-msg hook enforces. No title keyword overlaps at all.
+    markerRepo = mkdtempSync(join(tmpdir(), 'orca-close-guard-marker-'))
+    execFileSync('git', ['init'], { cwd: markerRepo })
+    execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: markerRepo })
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: markerRepo })
+    execFileSync('touch', ['c.txt'], { cwd: markerRepo })
+    execFileSync('git', ['add', '.'], { cwd: markerRepo })
+    execFileSync('git', ['commit', '-m', 'feat: implement database migration (Item: #19)'], {
+      cwd: markerRepo
+    })
+
+    // The marker commit lives on a feature branch, unreachable from HEAD. Workers
+    // commit on branches, so without --all the probe would never see this commit.
+    markerBranchRepo = mkdtempSync(join(tmpdir(), 'orca-close-guard-marker-branch-'))
+    execFileSync('git', ['init'], { cwd: markerBranchRepo })
+    execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: markerBranchRepo })
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: markerBranchRepo })
+    execFileSync('touch', ['d.txt'], { cwd: markerBranchRepo })
+    execFileSync('git', ['add', '.'], { cwd: markerBranchRepo })
+    execFileSync('git', ['commit', '-m', 'chore: base commit'], { cwd: markerBranchRepo })
+    execFileSync('git', ['checkout', '-b', 'feature/phase3d'], { cwd: markerBranchRepo })
+    execFileSync('touch', ['e.txt'], { cwd: markerBranchRepo })
+    execFileSync('git', ['add', '.'], { cwd: markerBranchRepo })
+    execFileSync('git', ['commit', '-m', 'feat: extract shared git evidence logic (Item: #19)'], {
+      cwd: markerBranchRepo
+    })
+    // Back to the default branch: the marker commit is now unreachable from HEAD.
+    execFileSync('git', ['checkout', '-'], { cwd: markerBranchRepo })
   })
 
   afterAll(() => {
     rmSync(workRepo, { recursive: true, force: true })
     rmSync(quietRepo, { recursive: true, force: true })
+    rmSync(markerRepo, { recursive: true, force: true })
+    rmSync(markerBranchRepo, { recursive: true, force: true })
   })
 
   const item = (title: string): BotItemRecord => ({
@@ -153,5 +188,58 @@ describe('close guard: Git evidence', () => {
     })
 
     expect(result.checkedLinks).toHaveLength(1)
+  })
+
+  it('refuses the close on the Item marker alone, with a Chinese title and no keyword overlap', async () => {
+    // This is the real-world case the marker exists for: the item title is Chinese,
+    // the commit subject is English, and no title keyword matches. The marker is
+    // the only evidence — without it the guard would wave the close through.
+    const links = [dispatchLink('ctx_m')]
+    await expect(
+      checkBotItemCloseGuard({
+        context: contextWith(links, { ctx_m: markerRepo }),
+        writer: WRITER,
+        item: item('服务端硬阻断（Git 探针 + 关闭时拦截）'),
+        to: 'done'
+      })
+    ).rejects.toMatchObject({
+      code: 'item_has_open_work',
+      message: expect.stringMatching(/Item|#19|database migration/)
+    })
+  })
+
+  it('refuses the close when the marker commit is only reachable from another branch', async () => {
+    // Workers commit on feature branches. The marker commit here is unreachable
+    // from HEAD, so this fails unless the probe searches all refs.
+    const links = [dispatchLink('ctx_b')]
+    await expect(
+      checkBotItemCloseGuard({
+        context: contextWith(links, { ctx_b: markerBranchRepo }),
+        writer: WRITER,
+        item: item('服务端硬阻断（Git 探针 + 关闭时拦截）'),
+        to: 'done'
+      })
+    ).rejects.toMatchObject({
+      code: 'item_has_open_work',
+      message: expect.stringMatching(/Item|#19|shared git evidence/)
+    })
+  })
+
+  it('refuses the close on the marker even when the title yields no usable keywords', async () => {
+    // A title made only of stop words leaves the keyword list empty. The marker
+    // must still be found — otherwise the evidence depends on the title being
+    // wordy enough, which is exactly the assumption that broke for Chinese titles.
+    const links = [dispatchLink('ctx_m')]
+    await expect(
+      checkBotItemCloseGuard({
+        context: contextWith(links, { ctx_m: markerRepo }),
+        writer: WRITER,
+        item: item('item task phase'),
+        to: 'done'
+      })
+    ).rejects.toMatchObject({
+      code: 'item_has_open_work',
+      message: expect.stringMatching(/Item|#19|database migration/)
+    })
   })
 })

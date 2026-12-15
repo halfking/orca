@@ -10,6 +10,7 @@ export type GitHit = {
   subject: string
   score: number // Number of distinct keywords matched
   matchedKeywords: string[]
+  markerHit: boolean // true if commit contains Item marker for this item
 }
 
 export type GitEvidence = {
@@ -127,11 +128,42 @@ export function extractItemKeywords(title: string): string[] {
 }
 
 /**
- * Check if a Git hit is "strong" (matches 2+ distinct keywords).
+ * Detect if a commit subject contains an Item marker for a specific item number.
+ *
+ * The marker format matches the commit-msg hook's enforced pattern:
+ * \bItem\s*:?\s*#<number>
+ *
+ * Accepted spellings: "Item #N", "Item: #N", "Item#N", "Item:#N"
+ * Case-sensitive: "Item" must be capitalized (matches hook behavior).
+ * Word boundary: ensures "#190" doesn't match item 19.
+ *
+ * @param subject - Git commit subject line
+ * @param itemNumber - Item number to check for
+ * @returns true if subject contains this item's marker
+ */
+export function detectItemMarker(subject: string, itemNumber: number): boolean {
+  if (!subject || typeof subject !== 'string' || !Number.isInteger(itemNumber) || itemNumber <= 0) {
+    return false
+  }
+
+  // Build regex with word boundary to prevent partial matches (e.g., #190 matching item 19)
+  // \b ensures word boundary before "Item"
+  // \s* matches zero or more whitespace
+  // :? matches optional colon
+  // \s* matches zero or more whitespace after optional colon
+  // # is literal
+  // The number must match exactly (no word boundary after to allow parentheses)
+  const markerRegex = new RegExp(`\\bItem\\s*:?\\s*#${itemNumber}(?!\\d)`, '')
+
+  return markerRegex.test(subject)
+}
+
+/**
+ * Check if a Git hit is "strong" (matches 2+ distinct keywords OR contains item marker).
  * Strong hits constitute blocking evidence that must be read before closing.
  */
 export function isStrongHit(hit: GitHit): boolean {
-  return hit.score >= 2
+  return hit.score >= 2 || hit.markerHit
 }
 
 /**

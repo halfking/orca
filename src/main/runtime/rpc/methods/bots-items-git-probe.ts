@@ -11,6 +11,7 @@ import {
   buildSinceSpec,
   extractItemKeywords,
   isStrongHit,
+  detectItemMarker,
   type GitEvidence,
   type GitHit
 } from '../../../../shared/bots/bot-item-git-evidence'
@@ -75,7 +76,7 @@ export async function inspectItemGitEvidence(args: {
 
     // Run git log and collect hits
     try {
-      const hits = await searchGitCommits(workspacePath, sinceSpec, keywords, signal)
+      const hits = await searchGitCommits(workspacePath, sinceSpec, keywords, item.number, signal)
       allHits.push(...hits)
       anyChecked = true
     } catch (error) {
@@ -189,28 +190,34 @@ function resolveDispatchWorktreeId(
 }
 
 /**
- * Search Git commits matching item keywords.
+ * Search Git commits matching item keywords or item marker.
  *
  * Runs: git --no-pager -C <workspace> log --since="<sinceSpec>" --pretty=format:'%H%x09%s'
  *
- * Scores each commit by counting distinct keyword matches in subject.
+ * Scores each commit by:
+ * 1. Counting distinct keyword matches in subject (title-based scoring)
+ * 2. Detecting Item marker for this item number (marker-based hit)
+ *
+ * A commit with the Item marker is a strong hit regardless of keyword score.
  * Timeout: 5 seconds
  */
 async function searchGitCommits(
   workspacePath: string,
   sinceSpec: string,
   keywords: string[],
+  itemNumber: number,
   signal?: AbortSignal
 ): Promise<GitHit[]> {
-  if (keywords.length === 0) {
-    return []
-  }
-
   const args = [
     '--no-pager',
     '-C',
     workspacePath,
     'log',
+    // --all is required, not optional: workers commit on feature branches, so the
+    // commits carrying the Item marker are often unreachable from the workspace's
+    // current HEAD. Without it the probe misses the very commits it looks for.
+    // The bash skill (item-git-check.sh) uses --all for the same reason.
+    '--all',
     `--since=${sinceSpec}`,
     '--pretty=format:%H%x09%s'
   ]
@@ -238,17 +245,22 @@ async function searchGitCommits(
     const subject = subjectParts.join('\t')
     const subjectLower = subject.toLowerCase()
 
+    // Check for Item marker
+    const markerHit = detectItemMarker(subject, itemNumber)
+
     // Count distinct keyword matches
     const matchedKeywords = keywords.filter((keyword) => subjectLower.includes(keyword))
     const score = matchedKeywords.length
 
-    if (score > 0) {
+    // Include commit if it has keyword matches OR item marker
+    if (score > 0 || markerHit) {
       hits.push({
         sha,
         shortSha: sha.substring(0, 7),
         subject,
         score,
-        matchedKeywords
+        matchedKeywords,
+        markerHit
       })
     }
   }
