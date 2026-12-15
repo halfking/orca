@@ -299,4 +299,160 @@ describe('inspectItemGitEvidence', () => {
     expect(result.strongHits.length).toBeGreaterThan(0)
     expect(result.strongHits[0].matchedKeywords).toContain('auth')
   })
+
+  it('Case 8: commit with Item marker but zero keyword matches → strong hit', async () => {
+    // This tests the core fix: a commit carrying "(Item: #1)" with no title keywords
+    // must still be detected as blocking evidence.
+    const markerRepo = mkdtempSync(join(tmpdir(), 'orca-marker-test-'))
+
+    try {
+      execFileSync('git', ['init'], { cwd: markerRepo })
+      execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: markerRepo })
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: markerRepo })
+
+      // Create a commit with Item marker but NO title keyword overlap
+      // Title: "Chinese feature 中文功能"
+      // Commit subject: "feat: implement English feature (Item: #1)"
+      // Keywords from title: ["chinese", "feature", "中文功能"]
+      // Commit matches: "feature" (score = 1, weak)
+      // But has Item marker → must be strong hit
+      execFileSync('touch', ['file.txt'], { cwd: markerRepo })
+      execFileSync('git', ['add', '.'], { cwd: markerRepo })
+      execFileSync('git', ['commit', '-m', 'feat: implement database migration (Item: #1)'], {
+        cwd: markerRepo
+      })
+
+      const item = mockItem('Chinese feature 中文功能')
+      item.number = 1 // Set explicit item number
+      const links: BotItemLinkRecord[] = [
+        { kind: 'dispatch', ref: 'ctx_has_worktree', itemUid: item.uid, addedEvent: 1 }
+      ]
+      const runtime = mockRuntime(markerRepo)
+
+      const result = await inspectItemGitEvidence({ item, links, runtime })
+
+      expect(result.checked).toBe(true)
+      expect(result.hits.length).toBeGreaterThan(0)
+
+      // The commit should be found as a strong hit via the marker
+      expect(result.strongHits.length).toBeGreaterThan(0)
+      const strongHit = result.strongHits[0]
+      expect(strongHit.markerHit).toBe(true)
+      expect(strongHit.subject).toContain('Item: #1')
+    } finally {
+      rmSync(markerRepo, { recursive: true, force: true })
+    }
+  })
+
+  it('Case 9: commit with wrong Item number → no false block', async () => {
+    const markerRepo = mkdtempSync(join(tmpdir(), 'orca-marker-wrong-'))
+
+    try {
+      execFileSync('git', ['init'], { cwd: markerRepo })
+      execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: markerRepo })
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: markerRepo })
+
+      // Commit with "(Item: #18)" when checking item #19
+      execFileSync('touch', ['file.txt'], { cwd: markerRepo })
+      execFileSync('git', ['add', '.'], { cwd: markerRepo })
+      execFileSync('git', ['commit', '-m', 'feat: some feature (Item: #18)'], { cwd: markerRepo })
+
+      const item = mockItem('Some feature')
+      item.number = 19 // Different item number
+      const links: BotItemLinkRecord[] = [
+        { kind: 'dispatch', ref: 'ctx_has_worktree', itemUid: item.uid, addedEvent: 1 }
+      ]
+      const runtime = mockRuntime(markerRepo)
+
+      const result = await inspectItemGitEvidence({ item, links, runtime })
+
+      expect(result.checked).toBe(true)
+      // May or may not have hits depending on keyword matches, but no strong hit from marker
+      const markerHits = result.hits.filter((h) => h.markerHit)
+      expect(markerHits.length).toBe(0)
+    } finally {
+      rmSync(markerRepo, { recursive: true, force: true })
+    }
+  })
+
+  it('Case 10: Real-world Item #19 scenario (Chinese title, English commits with markers)', async () => {
+    // Replicates the exact scenario from the bug report:
+    // Item #19 title: "Item-Git 同步 Phase 3：服务端硬阻断（Git 探针 + 关闭时拦截）"
+    // Commits: English subjects with "(Item: #19)" marker
+    // Expected: All 11 commits should be strong hits via marker
+    const item19Repo = mkdtempSync(join(tmpdir(), 'orca-item19-'))
+
+    try {
+      execFileSync('git', ['init'], { cwd: item19Repo })
+      execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: item19Repo })
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: item19Repo })
+
+      // Create commits matching the real Item #19 pattern
+      const realCommits = [
+        'feat: block item closes when Git shows the work already landed (Item: #19)',
+        'feat: extract Item-Git evidence shared logic (Item: #19)',
+        'test: add regression suite for close guard Git integration (Item: #19)'
+      ]
+
+      for (const commitMsg of realCommits) {
+        execFileSync('touch', [`file-${Date.now()}.txt`], { cwd: item19Repo })
+        execFileSync('git', ['add', '.'], { cwd: item19Repo })
+        execFileSync('git', ['commit', '-m', commitMsg], { cwd: item19Repo })
+      }
+
+      const item = mockItem('Item-Git 同步 Phase 3：服务端硬阻断（Git 探针 + 关闭时拦截）')
+      item.number = 19
+      const links: BotItemLinkRecord[] = [
+        { kind: 'dispatch', ref: 'ctx_has_worktree', itemUid: item.uid, addedEvent: 1 }
+      ]
+      const runtime = mockRuntime(item19Repo)
+
+      const result = await inspectItemGitEvidence({ item, links, runtime })
+
+      expect(result.checked).toBe(true)
+      expect(result.hits.length).toBe(realCommits.length)
+
+      // ALL commits should be strong hits via the marker
+      expect(result.strongHits.length).toBe(realCommits.length)
+
+      // Verify each strong hit has the marker
+      for (const hit of result.strongHits) {
+        expect(hit.markerHit).toBe(true)
+        expect(hit.subject).toContain('Item: #19')
+      }
+    } finally {
+      rmSync(item19Repo, { recursive: true, force: true })
+    }
+  })
+
+  it('Case 11: Item #190 commits must not match Item #19', async () => {
+    const markerRepo = mkdtempSync(join(tmpdir(), 'orca-marker-boundary-'))
+
+    try {
+      execFileSync('git', ['init'], { cwd: markerRepo })
+      execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: markerRepo })
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: markerRepo })
+
+      // Commit with "(Item: #190)" must NOT match item 19
+      execFileSync('touch', ['file.txt'], { cwd: markerRepo })
+      execFileSync('git', ['add', '.'], { cwd: markerRepo })
+      execFileSync('git', ['commit', '-m', 'feat: some feature (Item: #190)'], { cwd: markerRepo })
+
+      const item = mockItem('Some feature')
+      item.number = 19
+      const links: BotItemLinkRecord[] = [
+        { kind: 'dispatch', ref: 'ctx_has_worktree', itemUid: item.uid, addedEvent: 1 }
+      ]
+      const runtime = mockRuntime(markerRepo)
+
+      const result = await inspectItemGitEvidence({ item, links, runtime })
+
+      expect(result.checked).toBe(true)
+      // Must not have any marker hits for item 19
+      const markerHits = result.hits.filter((h) => h.markerHit)
+      expect(markerHits.length).toBe(0)
+    } finally {
+      rmSync(markerRepo, { recursive: true, force: true })
+    }
+  })
 })

@@ -3,8 +3,17 @@ import type { GitEvidence, GitHit } from '../../shared/bots/bot-item-git-evidenc
 
 const MAX_LISTED_HITS = 5
 
-/** One line per strong hit: short SHA, subject, and the keywords that matched. */
+/**
+ * One line per strong hit: short SHA, subject, and why it matched.
+ *
+ * A hit can match on the Item marker alone, with no title keyword at all — that
+ * is the normal case for an item whose title is in one language and its commits
+ * are in another. Say so rather than printing an empty keyword list.
+ */
 function hitLine(hit: GitHit): string {
+  if (hit.matchedKeywords.length === 0) {
+    return `- ${hit.shortSha} ${hit.subject} (matched: Item marker)`
+  }
   const keywords = hit.matchedKeywords.map((keyword) => `"${keyword}"`).join(', ')
   return `- ${hit.shortSha} ${hit.subject} (matched: ${keywords})`
 }
