@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BotItemRecord, BotItemLinkRecord } from '../../../bots/bot-items-schema'
 import type { RpcContext } from '../core'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
   buildSinceSpec,
   extractItemKeywords,
@@ -49,68 +50,82 @@ export async function inspectItemGitEvidence(args: {
     return { checked: false, hits: [], strongHits: [], sinceSpec }
   }
 
-  // Phase 2: Resolve workspace path from dispatch links
-  const workspacePath = await resolveWorkspaceFromDispatch(dispatchLinks, runtime, signal)
-  if (!workspacePath) {
-    // Cannot resolve workspace = cannot check. Allow close.
+  // Phase 2: Resolve ALL workspace paths from dispatch links
+  const workspacePaths = await resolveWorkspacesFromDispatch(dispatchLinks, runtime, signal)
+  if (workspacePaths.length === 0) {
+    // Cannot resolve any workspace = cannot check. Allow close.
     return { checked: false, hits: [], strongHits: [], sinceSpec }
   }
 
   signal?.throwIfAborted()
 
-  // Phase 3: Verify workspace is a Git repository
-  const gitDir = join(workspacePath, '.git')
-  if (!existsSync(gitDir)) {
-    // Not a Git repo = no Git trace possible. Allow close.
+  // Phase 3 & 4: Check each workspace for Git evidence
+  // Multiple dispatches may work in different workspaces/repos
+  const allHits: GitHit[] = []
+  let anyChecked = false
+
+  for (const workspacePath of workspacePaths) {
+    signal?.throwIfAborted()
+
+    // Verify workspace is a Git repository
+    const gitDir = join(workspacePath, '.git')
+    if (!existsSync(gitDir)) {
+      continue
+    }
+
+    // Run git log and collect hits
+    try {
+      const hits = await searchGitCommits(workspacePath, sinceSpec, keywords, signal)
+      allHits.push(...hits)
+      anyChecked = true
+    } catch (error) {
+      // Git command failed for this workspace, try others
+      console.warn(`[bots-items-git-probe] git log failed for ${workspacePath}:`, error)
+    }
+  }
+
+  if (!anyChecked) {
+    // No workspace was a valid git repo or all git commands failed
     return { checked: false, hits: [], strongHits: [], sinceSpec }
   }
 
-  signal?.throwIfAborted()
+  // Deduplicate hits by SHA (same commit may appear if multiple workspaces share repo)
+  const uniqueHits = Array.from(new Map(allHits.map((hit) => [hit.sha, hit])).values())
+  const strongHits = uniqueHits.filter(isStrongHit)
 
-  // Phase 4: Run git log and score commits
-  try {
-    const hits = await searchGitCommits(workspacePath, sinceSpec, keywords, signal)
-    const strongHits = hits.filter(isStrongHit)
-    return { checked: true, hits, strongHits, sinceSpec }
-  } catch (error) {
-    // Git command failed = cannot check. Allow close.
-    console.warn('[bots-items-git-probe] git log failed:', error)
-    return { checked: false, hits: [], strongHits: [], sinceSpec }
-  }
+  return { checked: true, hits: uniqueHits, strongHits, sinceSpec }
 }
 
 /**
- * Resolve workspace path from dispatch links.
+ * Resolve all workspace paths from dispatch links.
  *
  * Strategy:
- * 1. Query orchestration DB for dispatch context and worker dispatch rows
+ * 1. Query orchestration DB for each dispatch's worker dispatch row
  * 2. Extract worktree_id from worker dispatch
- * 3. Resolve worktree_id to filesystem path via runtime workspace APIs
+ * 3. Parse worktree_id using splitWorktreeIdForFilesystem to get filesystem path
+ * 4. Return all successfully resolved paths (multiple dispatches may use different workspaces)
  *
- * Returns null if any step fails (allow close).
+ * Returns empty array if no workspaces can be resolved (fail open).
  */
-async function resolveWorkspaceFromDispatch(
+async function resolveWorkspacesFromDispatch(
   dispatchLinks: BotItemLinkRecord[],
   runtime: RpcContext['runtime'],
   signal?: AbortSignal
-): Promise<string | null> {
+): Promise<string[]> {
+  const workspacePaths: string[] = []
+  const seenPaths = new Set<string>()
+
   try {
     const db = runtime.getOrchestrationDb()
     if (!db) {
-      return null
+      return []
     }
 
-    // Try each dispatch link until we find a valid workspace
+    // Check all dispatch links to collect all workspaces
     for (const link of dispatchLinks) {
       signal?.throwIfAborted()
 
       const dispatchId = link.ref
-
-      // Get dispatch context
-      const dispatchContext = db.getDispatchContextById?.(dispatchId)
-      if (!dispatchContext) {
-        continue
-      }
 
       // Get worker dispatch row to find worktree_id
       const workerDispatch = db.getWorkerDispatch?.(dispatchId)
@@ -119,49 +134,26 @@ async function resolveWorkspaceFromDispatch(
         continue
       }
 
-      // Resolve worktree ID to filesystem path
-      const workspacePath = resolveWorktreeIdToPath(worktreeId)
-      if (workspacePath) {
-        return workspacePath
+      // Parse worktree ID using the correct function
+      // Format: "repoId::absolutePath" or "repoId::absolutePath::workspace:uuid"
+      const parsed = splitWorktreeIdForFilesystem(worktreeId)
+      if (!parsed || !parsed.worktreePath) {
+        continue
+      }
+
+      const workspacePath = parsed.worktreePath
+
+      // Verify path exists and deduplicate
+      if (existsSync(workspacePath) && !seenPaths.has(workspacePath)) {
+        seenPaths.add(workspacePath)
+        workspacePaths.push(workspacePath)
       }
     }
 
-    return null
+    return workspacePaths
   } catch (error) {
     console.warn('[bots-items-git-probe] workspace resolution failed:', error)
-    return null
-  }
-}
-
-/**
- * Resolve worktree ID to filesystem path.
- *
- * This is a placeholder that attempts several strategies:
- * 1. Check if worktreeId is already a filesystem path
- * 2. Query runtime workspace store for worktree metadata
- *
- * Returns null if resolution fails.
- */
-function resolveWorktreeIdToPath(worktreeId: string): string | null {
-  try {
-    // Strategy 1: worktreeId might already be a path
-    // Format: /absolute/path or ~/path
-    if (worktreeId.startsWith('/') || worktreeId.startsWith('~')) {
-      const expanded = worktreeId.startsWith('~')
-        ? join(process.env.HOME || '', worktreeId.slice(1))
-        : worktreeId
-      if (existsSync(expanded)) {
-        return expanded
-      }
-    }
-
-    // Strategy 2: Query workspace store (if available in runtime)
-    // This would require accessing runtime.workspaceStore or similar
-    // For now, return null to maintain fail-open behavior
-
-    return null
-  } catch {
-    return null
+    return []
   }
 }
 

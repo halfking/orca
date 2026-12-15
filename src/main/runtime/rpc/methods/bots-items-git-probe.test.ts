@@ -184,4 +184,80 @@ describe('inspectItemGitEvidence', () => {
     expect(result.hits).toEqual([])
     expect(result.strongHits).toEqual([])
   })
+
+  it('Case 6: 3 dispatches, only 3rd has strong hit → must find it', async () => {
+    // This tests the critical "check all workspaces" logic
+    // Scenario: Item has 3 dispatch links in different workspaces,
+    // only the 3rd workspace has commits matching keywords
+
+    if (!tempGitRepo) {
+      throw new Error('tempGitRepo not initialized')
+    }
+
+    // Create 2 additional git repos without matching commits
+    const repo1 = mkdtempSync(join(tmpdir(), 'orca-repo1-'))
+    const repo2 = mkdtempSync(join(tmpdir(), 'orca-repo2-'))
+
+    try {
+      // Setup repo1: git repo with unrelated commits
+      execFileSync('git', ['init'], { cwd: repo1 })
+      execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: repo1 })
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repo1 })
+      execFileSync('touch', ['file.txt'], { cwd: repo1 })
+      execFileSync('git', ['add', '.'], { cwd: repo1 })
+      execFileSync('git', ['commit', '-m', 'chore: unrelated work'], { cwd: repo1 })
+
+      // Setup repo2: git repo with unrelated commits
+      execFileSync('git', ['init'], { cwd: repo2 })
+      execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: repo2 })
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repo2 })
+      execFileSync('touch', ['file.txt'], { cwd: repo2 })
+      execFileSync('git', ['add', '.'], { cwd: repo2 })
+      execFileSync('git', ['commit', '-m', 'docs: update readme'], { cwd: repo2 })
+
+      // tempGitRepo (repo3) already has the strong-hit commit
+      // "feat: implement auth login flow"
+
+      const item = mockItem('Implement auth login flow')
+      const links: BotItemLinkRecord[] = [
+        { kind: 'dispatch', ref: 'ctx_dispatch1', itemUid: item.uid, addedEvent: 1 },
+        { kind: 'dispatch', ref: 'ctx_dispatch2', itemUid: item.uid, addedEvent: 2 },
+        { kind: 'dispatch', ref: 'ctx_dispatch3', itemUid: item.uid, addedEvent: 3 }
+      ]
+
+      // Mock runtime that returns different workspaces for each dispatch
+      const multiWorkspaceRuntime: RpcContext['runtime'] = {
+        getOrchestrationDb: () =>
+          ({
+            getWorkerDispatch: (id: string) => {
+              if (id === 'ctx_dispatch1') {
+                return { dispatch_id: id, worktree_id: `repo1::${repo1}` }
+              }
+              if (id === 'ctx_dispatch2') {
+                return { dispatch_id: id, worktree_id: `repo2::${repo2}` }
+              }
+              if (id === 'ctx_dispatch3') {
+                return { dispatch_id: id, worktree_id: `repo3::${tempGitRepo}` }
+              }
+              return null
+            }
+          }) as unknown
+      } as unknown as RpcContext['runtime']
+
+      const result = await inspectItemGitEvidence({ item, links, runtime: multiWorkspaceRuntime })
+
+      // Must find the strong hit in repo3 despite checking all 3 workspaces
+      expect(result.checked).toBe(true)
+      expect(result.strongHits.length).toBeGreaterThan(0)
+
+      const strongHit = result.strongHits[0]
+      expect(strongHit.score).toBeGreaterThanOrEqual(2)
+      expect(strongHit.matchedKeywords).toContain('auth')
+      expect(strongHit.matchedKeywords).toContain('login')
+      expect(strongHit.matchedKeywords).toContain('flow')
+    } finally {
+      rmSync(repo1, { recursive: true, force: true })
+      rmSync(repo2, { recursive: true, force: true })
+    }
+  })
 })
