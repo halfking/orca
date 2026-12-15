@@ -6,9 +6,9 @@
 
 ## 背景
 
-Orca 的 Items 系统仅依据 worker status 判定任务完成度，其自身不读取 Git 历史。2026-12-14 发生过真实误判：Worker 完成并推送了 550 行代码（commit 进入 main），但 Item 被标记为 Canceled，理由是"workers 未进行开发"。该代码在 main 上停留两周无人知晓。
+Orca 的 Items 系统**过去**仅依据 worker status 判定任务完成度、不读取 Git 历史。2026-12-14 发生过真实误判：Worker 完成并推送了 550 行代码（commit 进入 main），但 Item 被标记为 Canceled，理由是"workers 未进行开发"。该代码在 main 上停留两周无人知晓。
 
-正因如此，关单前另有一条强制 Git 检查：关闭一个产出了代码的 Item 之前，必须运行 `item-git-check` skill 查 Git 里留下的提交（见 bots preamble）。
+正因如此，关单前有一条强制 Git 检查：现在由**服务端**在关单时自动做 Git 证据探针（`src/main/runtime/rpc/methods/bots-items-git-probe.ts`，读 `git log --all`）——命中强证据时直接拒绝关单（`src/main/runtime/rpc/methods/bots-items-close-guard.ts`，错误码 `item_has_open_work`）。`item-git-check` skill 保留为 bot 的**自查**路径（见 bots preamble），不再是关单的前置条件。
 
 为防止此类误判，需要在 commit message 中显式标注 Item 编号。
 
@@ -27,7 +27,7 @@ Orca 的 Items 系统仅依据 worker status 判定任务完成度，其自身�
 - `<type>`: feat / fix / refactor / docs / test / chore / perf / ci
 - `<scope>`: 影响的模块或领域
 - `<描述>`: 简短描述（中文或英文）
-- `(Item #<编号>)`: **必须**，Item 编号用 `Item #` 前缀
+- `(Item #<编号>)`: **必须**，Item 编号用 `Item #` 前缀（可写作 `Item #N` / `Item: #N` / `Item#N` / `Item:#N`，见「验证机制」）
 - PR 号（如有）: 使用裸 `#数字` 格式，放在标题末尾
 
 ### 示例
@@ -78,10 +78,10 @@ feat(hooks): add commit-msg check (item #18)
 
 ### PR 号 vs Item 号
 
-| 类型        | 格式         | 示例       | 说明                                   |
-| ----------- | ------------ | ---------- | -------------------------------------- |
-| **PR 号**   | `#数字`      | `#66789`   | GitHub Pull Request 编号，裸 `#` 格式  |
-| **Item 号** | `Item #数字` | `Item #18` | Orca Item 编号，**必须**带 `Item` 前缀 |
+| 类型        | 格式                                                                 | 示例       | 说明                                   |
+| ----------- | -------------------------------------------------------------------- | ---------- | -------------------------------------- |
+| **PR 号**   | `#数字`                                                              | `#66789`   | GitHub Pull Request 编号，裸 `#` 格式  |
+| **Item 号** | `Item #数字`（可写作 `Item #N` / `Item: #N` / `Item#N` / `Item:#N`） | `Item #18` | Orca Item 编号，**必须**带 `Item` 前缀 |
 
 **关键区别**:
 
@@ -129,7 +129,7 @@ feat(api): implement user authentication endpoints (Item #15)
 - 550 lines of code
 ```
 
-**效果**: 通过 `git log --grep='Item #15'` 可直接找到该 commit，Item #15 的 Git 检查也能发现该代码已合并。
+**效果**: 通过 `git log --all --grep='Item #15'` 可直接找到该 commit（Orca 的服务端探针用的是 `git log --all --since=... --pretty=format:%H%x09%s` 取回 subject 后再匹配标记 —— `--all` 不可省：worker 常在特性分支上提交，那些 commit 从当前 HEAD 不可达）；Item #15 的 Git 检查也能发现该代码已合并。
 
 ## 豁免场景
 
@@ -196,7 +196,9 @@ git commit --allow-empty -m "test: without item"
 - Orca Items 系统: `orca bot item --help`
 - Orca Bot 命令: `orca bot --help`
 - Phase 2 实施: 提交 `317a00373e0`（commit-msg hook）与 `42c0493ecee`（关单前的 Git 检查）
+- Phase 3 实施: 提交 `7ae92b42ebc`（服务端 Git 证据探针，命中强证据时拒绝关单）与 `5bebd696e33`（关单守卫识别 commit subject 里的 Item 标记）—— Phase 2 的「关单前的 Git 检查」指 skill 自查路径，Phase 3 起由服务端强制探针承担
 
 ## 更新记录
 
+- 2026-12-16: 背景段与「关单前的 Git 检查」按 Phase 3 服务端强制探针订正
 - 2026-12-15: 初始版本 (Item #18)
