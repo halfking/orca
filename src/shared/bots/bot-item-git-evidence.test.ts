@@ -14,11 +14,11 @@ describe('extractItemKeywords', () => {
   })
 
   it('extracts keywords from Chinese title', () => {
-    // Chinese characters are treated as delimiters in en_US locale
-    // "插件化架构迁移" should split into individual characters, all filtered out (< 3 length)
+    // Chinese characters are preserved under zh_CN.UTF-8 locale
+    // "插件化架构迁移" is one continuous token (no delimiters inside)
+    // UTF-8 byte length = 18 bytes (6 characters × 3 bytes each), well above threshold
     const result = extractItemKeywords('插件化架构迁移')
-    // All Chinese characters become single-char tokens, filtered by length < 3
-    expect(result).toEqual([])
+    expect(result).toEqual(['插件化架构迁移'])
   })
 
   it('filters out stop words completely', () => {
@@ -35,9 +35,10 @@ describe('extractItemKeywords', () => {
 
   it('handles mixed English and Chinese', () => {
     const result = extractItemKeywords('Add OAuth2 认证 integration')
-    // Chinese chars are delimiters, so 'OAuth2' splits on non-alnum
-    // 'oauth2' (lowercase), 'integration' kept, 'add' is stop word
-    expect(result).toEqual(['integration', 'oauth2'])
+    // Chinese '认证' = 6 UTF-8 bytes, kept
+    // 'oauth2' (6 bytes), '认证' (6 bytes), 'integration' (11 bytes) kept
+    // 'add' is stop word
+    expect(result).toEqual(['integration', 'oauth2', '认证'])
   })
 
   it('splits on punctuation, brackets, and slashes', () => {

@@ -80,10 +80,19 @@ const STOP_WORDS = new Set([
  *
  * Algorithm (must match bash version in item-git-check.sh lines 91-96):
  * 1. Convert to lowercase
- * 2. Split on non-alphanumeric characters (treats Chinese as delimiters in en_US locale)
- * 3. Filter out words shorter than 3 characters (bash: awk 'length($0) >= 3')
+ * 2. Split on non-alphanumeric characters (preserves Chinese in zh_CN.UTF-8 locale)
+ * 3. Filter out words shorter than 3 UTF-8 bytes (bash: awk 'length($0) >= 3' counts bytes in zh_CN.UTF-8)
  * 4. Filter out stop words
  * 5. Deduplicate and sort
+ *
+ * LOCALE DEPENDENCY: This implementation aligns with bash behavior under zh_CN.UTF-8 locale
+ * (the team's default). Under zh_CN.UTF-8, bash's [:alnum:] includes Chinese characters,
+ * and awk 'length($0)' counts UTF-8 bytes, not characters. Single CJK character = 3 bytes,
+ * meets the threshold. Under C locale, bash would treat Chinese as delimiters; TS always
+ * uses Unicode-aware splitting to match zh_CN.UTF-8 for consistency.
+ *
+ * THRESHOLD SOURCE: The ">= 3" threshold comes from item-git-check.sh line 94.
+ * When changing, both implementations must be updated in sync.
  *
  * @param title - Item title or search string
  * @returns Array of keywords, sorted and deduplicated
@@ -97,12 +106,16 @@ export function extractItemKeywords(title: string): string[] {
   const lower = title.toLowerCase()
 
   // Step 2: split on non-alphanumeric (bash: tr -cs '[:alnum:]' '\n')
-  // Note: In bash with en_US.UTF-8 locale, [:alnum:] is [a-zA-Z0-9],
-  // so Chinese characters are treated as delimiters, not word characters.
-  const words = lower.split(/[^a-z0-9]+/).filter((w) => w.length > 0)
+  // Use Unicode properties to match bash [:alnum:] behavior in zh_CN.UTF-8:
+  // \p{L} = all Unicode letters (including CJK)
+  // \p{N} = all Unicode numbers
+  const words = lower.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 0)
 
-  // Step 3: filter length >= 3 (bash: awk 'length($0) >= 3')
-  const longEnough = words.filter((w) => w.length >= 3)
+  // Step 3: filter UTF-8 byte length >= 3 (bash: awk 'length($0) >= 3')
+  // In zh_CN.UTF-8, awk counts UTF-8 bytes, not characters:
+  // - Single CJK character = 3 bytes → passes threshold
+  // - ASCII characters = 1 byte each → need 3+ chars
+  const longEnough = words.filter((w) => Buffer.byteLength(w, 'utf8') >= 3)
 
   // Step 4: filter stop words (bash: grep -vE '^(the|and|...)$')
   const filtered = longEnough.filter((w) => !STOP_WORDS.has(w))
