@@ -63,7 +63,6 @@ describe('inspectItemGitEvidence', () => {
     version: 1,
     lastEventId: 1,
     lastActivityAt: Date.now(),
-    othersLastEventId: 0,
     createdAt: Date.now() - 86400000, // 1 day ago
     updatedAt: Date.now(),
     closedAt: null
@@ -79,10 +78,31 @@ describe('inspectItemGitEvidence', () => {
       },
       getWorkerDispatch: (id: string) => {
         if (id === 'ctx_has_worktree' && worktreePath) {
-          return { dispatch_id: id, worktree_id: worktreePath }
+          // Real worktree ids are "repoId::absolutePath"; the probe parses them
+          // with splitWorktreeIdForFilesystem, so the mock must use that shape.
+          return { dispatch_id: id, worktree_id: `repo-1::${worktreePath}`, start_options: '{}' }
         }
         return null
       }
+    }
+
+    return {
+      getOrchestrationDb: () => mockDb as unknown
+    } as unknown as RpcContext['runtime']
+  }
+
+  /** A worker that started in an existing workspace: worktree_id is null and only start_options carries the target. */
+  const mockRuntimeStartOptionsOnly = (worktreePath: string): RpcContext['runtime'] => {
+    const mockDb = {
+      getDispatchContextById: (id: string) => (id === 'ctx_has_worktree' ? { id } : null),
+      getWorkerDispatch: (id: string) =>
+        id === 'ctx_has_worktree'
+          ? {
+              dispatch_id: id,
+              worktree_id: null,
+              start_options: JSON.stringify({ resolvedWorktreeId: `repo-1::${worktreePath}` })
+            }
+          : null
     }
 
     return {
@@ -259,5 +279,24 @@ describe('inspectItemGitEvidence', () => {
       rmSync(repo1, { recursive: true, force: true })
       rmSync(repo2, { recursive: true, force: true })
     }
+  })
+
+  it('Case 7: worktree_id null, target only in start_options.resolvedWorktreeId → still checked', async () => {
+    if (!tempGitRepo) {
+      throw new Error('tempGitRepo not initialized')
+    }
+
+    const item = mockItem('Implement auth login flow')
+    const links: BotItemLinkRecord[] = [
+      { kind: 'dispatch', ref: 'ctx_has_worktree', itemUid: item.uid, addedEvent: 1 }
+    ]
+    // A worker started in an existing workspace has no worktree_id yet.
+    const runtime = mockRuntimeStartOptionsOnly(tempGitRepo)
+
+    const result = await inspectItemGitEvidence({ item, links, runtime })
+
+    expect(result.checked).toBe(true)
+    expect(result.strongHits.length).toBeGreaterThan(0)
+    expect(result.strongHits[0].matchedKeywords).toContain('auth')
   })
 })

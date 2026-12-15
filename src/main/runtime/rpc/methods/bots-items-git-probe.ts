@@ -129,7 +129,7 @@ async function resolveWorkspacesFromDispatch(
 
       // Get worker dispatch row to find worktree_id
       const workerDispatch = db.getWorkerDispatch?.(dispatchId)
-      const worktreeId = workerDispatch?.worktree_id
+      const worktreeId = resolveDispatchWorktreeId(workerDispatch)
       if (!worktreeId) {
         continue
       }
@@ -154,6 +154,37 @@ async function resolveWorkspacesFromDispatch(
   } catch (error) {
     console.warn('[bots-items-git-probe] workspace resolution failed:', error)
     return []
+  }
+}
+
+/**
+ * Resolve a dispatch's worktree id the same way the worktree index does.
+ *
+ * A worker that starts in an existing workspace has no `worktree_id` yet: its
+ * target only lives in `start_options.resolvedWorktreeId`. The worktree index
+ * reads both with `COALESCE(worktree_id, json_extract(start_options,
+ * '$.resolvedWorktreeId'))` (WORKER_DISPATCH_WORKTREE_EXPR). Reading only
+ * `worktree_id` would silently resolve no workspace for those workers, so the
+ * Git probe would fail open and the close guard would never fire.
+ */
+function resolveDispatchWorktreeId(
+  workerDispatch: { worktree_id?: string | null; start_options?: string | null } | undefined
+): string | null {
+  if (!workerDispatch) {
+    return null
+  }
+  if (workerDispatch.worktree_id) {
+    return workerDispatch.worktree_id
+  }
+  const startOptions = workerDispatch.start_options
+  if (!startOptions) {
+    return null
+  }
+  try {
+    const parsed = JSON.parse(startOptions) as { resolvedWorktreeId?: unknown }
+    return typeof parsed.resolvedWorktreeId === 'string' ? parsed.resolvedWorktreeId : null
+  } catch {
+    return null
   }
 }
 
